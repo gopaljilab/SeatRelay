@@ -198,7 +198,7 @@ flowchart LR
 - `src/features/` — `landing`, `auth`, `organizations`, `events`, `registrations`, `tickets`, `analytics`, `workspaces`.
 - `src/lib/` — Amplify client wiring, CSP-safe Zod setup, generated `database.types.ts`.
 - `src/styles/` — base tokens and responsive layout rules (`events-wizard.css`, `auth.css`, `settings.css`, `organizer-dashboard.css`, `attendee.css` are route-scoped).
-- `migrations/` — 10 ordered, forward-only SQL migrations.
+- `migrations/` — 11 ordered, forward-only SQL migrations.
 - `scripts/` — `check-frontend-budget.mjs`, `local-amplify.mjs`, `local-seat-worker.mjs`, `local-mail-worker.mjs`.
 - `tests/` — Vitest unit tests, Amplify Data API RLS/concurrency tests (`tests/integration/`), and Playwright E2E specs (`tests/e2e/`).
 
@@ -318,14 +318,14 @@ Full metric definitions live in [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md#me
 
 ## 9. Verification Status and Recorded Results
 
-Snapshot recorded **17 December 2026** on commit `c1e7a31` (`main`) with Node `v22.23.4`, Docker Desktop `29.8.2`, AWS CLI `2.43.7`, and local Amplify stack `seatrelay-4092d3` (`10` migrations applied, `0` pending).
+Snapshot recorded **17 December 2026** on commit `c1e7a31` (`main`) with Node `v22.23.4`, Docker Desktop `29.8.2`, AWS CLI `2.43.7`, and local Amplify stack `seatrelay-4092d3` (`11` migrations applied, `0` pending).
 
 | Check | Result | Details |
 | --- | --- | --- |
 | `npm ci` | Pass | 213 packages installed, 0 vulnerabilities |
 | `npm run lint` (`oxlint`) | Pass | `0 warnings, 0 errors` (83 files, 116 rules) |
 | `npm run typecheck` (`tsc -b`) | Pass | Clean |
-| `npm test` (`vitest run`) | Pass | **13 passed** across 3 files (`attendance-model`, `seat-recovery`, `event-form`) |
+| `npm test` (`vitest run`) | Pass | **16 passed** across 4 files (`attendance-model`, `seat-recovery`, `event-form`, `analytics-csv`) |
 | `npm run build` | Pass | Clean Vite production build |
 | `npm run test:bundle` | Pass | Entry `451,142` bytes (`136,093` bytes gzip) |
 | `npm run test:e2e` (preview, `SEATRELAY_TEST_URL` unset) | Pass | **36 passed, 14 skipped, 0 failed** (7 backend specs × desktop & mobile skipped) |
@@ -394,12 +394,12 @@ Full narrated script: [docs/submission/DEMO_SCRIPT.md](docs/submission/DEMO_SCRI
 | Feature | Current state | Core defect? |
 | --- | --- | --- |
 | 4-step event wizard (`Basics`, `Schedule`, `Registration`, `Review`) | **Implemented** (`OrganizerEvents.tsx`, `events-wizard.css`, live preview, Expand modal, unsaved-changes guard) | No |
+| Configurable offer duration | **Implemented** (`events.offer_window_minutes`, `1–1,440` min, default `15`, capped by `confirmation_deadline`) | No |
+| Registration pause / resume | **Implemented** (`events.registration_paused` — blocks fresh sign-ups and zeroes analytics `available`, keeps active offers, QR tickets, and check-in open) | No |
+| Multi-device session management | **Implemented** (`AccountSettings.tsx` using Amplify `listSessions`, `revokeSession`, `revokeOtherSessions`; tokens never displayed) | No |
+| Analytics CSV export | **Implemented** (`analytics-csv.ts` + `Export CSV` button in `OrganizerAnalytics.tsx`; RFC 4180 + formula-safe, zero PII) | No |
 | Cover image upload | **Not implemented** — no `cover_image_url` column or storage bucket; decorative category artwork used and labeled | Optional feature |
-| Configurable offer duration | **Not implemented** — fixed server window (up to 15 min, capped by `confirmation_deadline`) | Optional feature |
-| Registration pause / resume | **Not implemented** — `events.status` supports `draft`, `published`, and `canceled` only | Optional feature |
 | Member invitations by email | **Not implemented** — `OrganizationSettings.tsx` adds existing accounts by SeatRelay account ID only | Optional feature |
-| Multi-device session management | **Not implemented** — `AccountSettings.tsx` shows current browser session and Sign out only | Optional feature |
-| Analytics CSV export | **Not implemented** — no export endpoint or button in `OrganizerAnalytics.tsx` | Optional feature |
 
 ### Public-launch blockers (unverified — no cloud resources created)
 

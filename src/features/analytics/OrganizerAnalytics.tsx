@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Clock3, RefreshCw, RotateCcw, Ticket } from 'lucide-react'
+import { CheckCircle2, Clock3, Download, RefreshCw, RotateCcw, Ticket } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { PageState } from '../../components/ui'
 import { AccountGate } from '../auth/AccountGate'
 import { eventDate } from '../events/event-display'
 import { listOrganizations, organizationKey } from '../organizations/organization-data'
+import { analyticsCsvFilename, buildAnalyticsCsv } from './analytics-csv'
 import { readOrganizerAnalytics, type AnalyticsReport } from './analytics-data'
 import {
   attendanceRate, defaultAttendancePercent, forecastAttendance, minimumHistoryConfirmations, minimumHistoryEvents, ratio,
@@ -59,13 +60,17 @@ function OrganizationAnalytics({ userId }: { userId: string }) {
         <p className="dashboard-note">Published events starting in the past 90 days or next 90 days.</p>
         {selected && <Link className="button button-outline" to={`/organizer/events?organization=${selected.id}`}>Organization events</Link>}
       </div>
-      {selected ? <AnalyticsReportPanel key={selected.id} organizationId={selected.id} userId={userId} />
+      {selected ? <AnalyticsReportPanel key={selected.id} organizationId={selected.id} organizationName={selected.name} userId={userId} />
         : <PageState kind="empty" title="Organization unavailable" />}
     </>
   )
 }
 
-function AnalyticsReportPanel({ organizationId, userId }: { organizationId: string; userId: string }) {
+function AnalyticsReportPanel({ organizationId, organizationName, userId }: {
+  organizationId: string
+  organizationName: string
+  userId: string
+}) {
   const report = useQuery({
     queryKey: ['private', userId, 'organizer-analytics', organizationId],
     queryFn: () => readOrganizerAnalytics(organizationId), refetchInterval: refreshInterval,
@@ -101,9 +106,26 @@ function AnalyticsReportPanel({ organizationId, userId }: { organizationId: stri
     <>
       <div className="analytics-refresh">
         <p className="dashboard-note">Updated <time dateTime={as_of}>{new Date(as_of).toLocaleTimeString('en-IN')}</time></p>
-        <button className="button button-outline" type="button" disabled={report.isFetching} onClick={() => void report.refetch()}>
-          <RefreshCw size={16} aria-hidden="true" /> {report.isFetching ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            className="button button-outline"
+            type="button"
+            onClick={() => {
+              const csv = buildAnalyticsCsv(organizationName, report.data)
+              const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+              const link = document.createElement('a')
+              link.href = url
+              link.download = analyticsCsvFilename(organizationName, as_of)
+              link.click()
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+            }}
+          >
+            <Download size={16} aria-hidden="true" /> Export CSV
+          </button>
+          <button className="button button-outline" type="button" disabled={report.isFetching} onClick={() => void report.refetch()}>
+            <RefreshCw size={16} aria-hidden="true" /> {report.isFetching ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
       </div>
       <dl className="org-stats" aria-label="Organization metrics">
         <div className="org-stat is-hero">

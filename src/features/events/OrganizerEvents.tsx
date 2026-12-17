@@ -38,7 +38,7 @@ const wizardSteps: { id: WizardStep; label: string; number: number }[] = [
 const fieldOrder: (keyof EventFormFields)[] = [
   'title', 'category', 'description',
   'timezone', 'starts_at', 'registration_closes_at', 'confirmation_deadline', 'venue', 'city',
-  'capacity',
+  'capacity', 'offer_window_minutes',
 ]
 
 const fieldStepMap: Record<keyof EventFormFields, WizardStep> = {
@@ -52,6 +52,7 @@ const fieldStepMap: Record<keyof EventFormFields, WizardStep> = {
   venue: 'schedule',
   city: 'schedule',
   capacity: 'registration',
+  offer_window_minutes: 'registration',
 }
 
 const sectionFirstField: Record<Exclude<WizardStep, 'review'>, keyof EventFormFields> = {
@@ -256,10 +257,15 @@ function ManagedEventRows({ userId, organizations, organizationId, onSelectOrgan
                       <EventCover category={event.category} instant={event.starts_at} timezone={event.timezone} />
                       <div className="ev-tile-body">
                         <div className="ev-tile-head">
-                          <span className={statusTagClass(event.status)}>
-                            {event.status === 'published' && <span className="ev-live-dot" aria-hidden="true" />}
-                            {event.status}
-                          </span>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <span className={statusTagClass(event.status)}>
+                              {event.status === 'published' && <span className="ev-live-dot" aria-hidden="true" />}
+                              {event.status}
+                            </span>
+                            {event.status === 'published' && event.registration_paused && (
+                              <span className="ev-tag is-amber">Paused</span>
+                            )}
+                          </div>
                           <span className="ev-tag is-gray">{categoryLabel(event.category)}</span>
                         </div>
                         <h2><Link to={`/organizer/events/${event.id}/edit`}>{event.title}</Link></h2>
@@ -509,8 +515,8 @@ function CreateEvent({ userId, organizations }: { userId: string; organizations:
               <Info size={17} aria-hidden="true" />
               <p>
                 <strong>Automatic waitlist &amp; QR check-in:</strong> SeatRelay automatically enables a FIFO waitlist,
-                server-configured timed seat offers when a seat is released, and QR check-in. Waitlist toggles, custom offer durations,
-                paid tickets, and assigned seating are not configurable yet.
+                timed seat offers using your chosen offer window (capped by the confirmation deadline), and QR check-in.
+                Waitlist toggles, paid tickets, and assigned seating are not configurable yet.
               </p>
             </div>
             <div className="ev-card-foot">
@@ -682,6 +688,9 @@ function ManagedEventDetails({ userId, organizations, id, activityOnly }: {
                 {current.status === 'published' && <span className="ev-live-dot" aria-hidden="true" />}
                 {current.status}
               </span>
+              {current.status === 'published' && current.registration_paused && (
+                <span className="ev-tag is-amber">Registration paused</span>
+              )}
               <span className="ev-tag is-gray">{categoryLabel(current.category)}</span>
             </div>
             <h1>{current.title}</h1>
@@ -721,7 +730,7 @@ function ManagedEventDetails({ userId, organizations, id, activityOnly }: {
             onClose={() => setActivityPreviewOpen(false)}
             footer={<button type="button" className="ev-btn ev-btn-primary" onClick={() => setActivityPreviewOpen(false)}>Close preview</button>}
           >
-            <EventPreviewCard values={eventFormDefaults(current)} organizationName={organizationName} expanded />
+            <EventPreviewCard values={eventFormDefaults(current)} organizationName={organizationName} paused={current.registration_paused} expanded />
           </EventDialog>
         )}
       </>
@@ -778,10 +787,14 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
   const canceled = event.status === 'canceled'
   const dirty = form.formState.isDirty
   const save = useMutation({
-    mutationFn: (values: EventValues | { status: 'published' | 'canceled' }) => updateEvent(event, values),
+    mutationFn: (values: EventValues | { status: 'published' | 'canceled' } | { registration_paused: boolean }) => updateEvent(event, values),
     onSuccess: (saved) => onSaved(
       saved,
-      saved.status !== event.status ? saved.status === 'published' ? 'Event published.' : 'Event canceled.' : 'Changes saved.',
+      saved.status !== event.status
+        ? saved.status === 'published' ? 'Event published.' : 'Event canceled.'
+        : saved.registration_paused !== event.registration_paused
+          ? saved.registration_paused ? 'Registration paused.' : 'Registration resumed.'
+          : 'Changes saved.',
     ),
   })
   const conflictError = save.error instanceof EventConflict ? save.error : null
@@ -844,6 +857,9 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
               {event.status === 'published' && <span className="ev-live-dot" aria-hidden="true" />}
               {event.status}
             </span>
+            {event.status === 'published' && event.registration_paused && (
+              <span className="ev-tag is-amber">Registration paused</span>
+            )}
             <span className="ev-tag is-gray">{categoryLabel(event.category)}</span>
           </div>
           <h1>{event.title}</h1>
@@ -973,8 +989,8 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
             <div className="ev-note" style={{ marginTop: 18 }}>
               <Info size={17} aria-hidden="true" />
               <p>
-                FIFO waitlist, server-configured timed seat offers, and QR check-in are always enabled for published events.
-                Waitlist toggles and custom offer windows are not exposed by the backend yet.
+                FIFO waitlist, timed seat offers (using your offer window, capped by the confirmation deadline), and QR check-in are always enabled for published events.
+                Updating the offer window applies to future offers; active offers keep their existing deadline.
               </p>
             </div>
             <div className="ev-card-foot">
@@ -1040,13 +1056,35 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
                   <p>Lifecycle actions supported by the current backend.</p>
                 </div>
               </div>
-              <div className="ev-control-row">
-                <div className="ev-control-copy">
-                  <strong>Pause &amp; resume registration</strong>
-                  <p>Temporary registration pause is not supported by the current event status model (draft, published, canceled).</p>
+              {event.status === 'published' && (
+                <div className="ev-control-row">
+                  <div className="ev-control-copy">
+                    <strong>{event.registration_paused ? 'Registration is paused' : 'Pause registration'}</strong>
+                    <p>
+                      {event.registration_paused
+                        ? 'New sign-ups are blocked on Discover events. Existing bookings, waitlisted offers, QR tickets, and check-in remain active.'
+                        : 'Temporarily stop new sign-ups without canceling the event. Existing bookings, waitlisted offers, QR tickets, and check-in stay active.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="ev-btn"
+                    disabled={save.isPending || conflict}
+                    onClick={() => save.mutate({ registration_paused: !event.registration_paused })}
+                  >
+                    {event.registration_paused ? 'Resume registration' : 'Pause registration'}
+                  </button>
                 </div>
-                <span className="ev-tag is-gray">Not supported yet</span>
-              </div>
+              )}
+              {draft && (
+                <div className="ev-control-row">
+                  <div className="ev-control-copy">
+                    <strong>Pause &amp; resume registration</strong>
+                    <p>Available once this event is published.</p>
+                  </div>
+                  <span className="ev-tag is-gray">Draft</span>
+                </div>
+              )}
               <div className="ev-control-row">
                 <div className="ev-control-copy">
                   <strong>Cancel event</strong>
@@ -1105,7 +1143,7 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
               <Maximize2 size={14} aria-hidden="true" /> Expand
             </button>
           </div>
-          <EventPreviewCard values={preview} organizationName={organizationName} />
+          <EventPreviewCard values={preview} organizationName={organizationName} paused={event.registration_paused} />
           <p className="ev-preview-footnote">
             Reflects unsaved edits live. Save changes to update the stored event record.
           </p>
@@ -1120,7 +1158,7 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
           footer={<button type="button" className="ev-btn ev-btn-primary" onClick={() => setPreviewOpen(false)}>Close preview</button>}
         >
           <p>Live preview of how this listing appears to attendees. Custom cover uploads are not connected yet.</p>
-          <EventPreviewCard values={preview} organizationName={organizationName} expanded />
+          <EventPreviewCard values={preview} organizationName={organizationName} paused={event.registration_paused} expanded />
         </EventDialog>
       )}
 
@@ -1165,9 +1203,11 @@ function WizardStepper({ activeStep, values, errors, published, onSelect }: {
         ? 'done' : 'idle'
     }
     if (step === 'registration') {
-      if (errors.capacity) return 'invalid'
+      if (errors.capacity || errors.offer_window_minutes) return 'invalid'
       if (activeStep === step) return 'current'
-      return Number.isInteger(values.capacity) && values.capacity >= 1 && values.capacity <= 100_000 ? 'done' : 'idle'
+      return Number.isInteger(values.capacity) && values.capacity >= 1 && values.capacity <= 100_000
+        && Number.isInteger(values.offer_window_minutes) && values.offer_window_minutes >= 1 && values.offer_window_minutes <= 1440
+        ? 'done' : 'idle'
     }
     if (activeStep === step) return 'current'
     return published ? 'done' : 'idle'
@@ -1207,6 +1247,7 @@ function ReviewSummary({ values, organizationName, onEdit }: {
   onEdit: (step: Exclude<WizardStep, 'review'>) => void
 }) {
   const hasCapacity = Number.isInteger(values.capacity) && values.capacity >= 1
+  const hasWindow = Number.isInteger(values.offer_window_minutes) && values.offer_window_minutes >= 1 && values.offer_window_minutes <= 1440
   return (
     <div className="ev-review-list">
       <div className="ev-review-row">
@@ -1237,7 +1278,9 @@ function ReviewSummary({ values, organizationName, onEdit }: {
           <button type="button" className="ev-text-btn" onClick={() => onEdit('registration')}>Edit registration</button>
         </div>
         <p>
-          {hasCapacity ? `${values.capacity.toLocaleString('en-IN')} seats` : 'Capacity pending'} · Automatic FIFO waitlist, timed seat offers &amp; QR check-in
+          {hasCapacity ? `${values.capacity.toLocaleString('en-IN')} seats` : 'Capacity pending'}
+          {' · '}{hasWindow ? `${values.offer_window_minutes}-min offer window` : 'Offer window pending'}
+          {' · '}Automatic FIFO waitlist &amp; QR check-in
         </p>
       </div>
     </div>

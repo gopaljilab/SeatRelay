@@ -68,16 +68,18 @@ export function EventCover({ category, instant, timezone, showCaption }: {
   )
 }
 
-export function EventPreviewCard({ values, organizationName, expanded = false }: {
+export function EventPreviewCard({ values, organizationName, expanded = false, paused = false }: {
   values: EventFormFields
   organizationName: string
   expanded?: boolean
+  paused?: boolean
 }) {
   const timezone = values.timezone?.trim() || 'Asia/Kolkata'
   const startInstant = safeInstant(values.starts_at, timezone)
   const startText = safeFormat(startInstant, timezone)
   const closeText = safeFormat(safeInstant(values.registration_closes_at, timezone), timezone)
   const hasCapacity = Number.isInteger(values.capacity) && values.capacity >= 1
+  const hasWindow = Number.isInteger(values.offer_window_minutes) && values.offer_window_minutes >= 1 && values.offer_window_minutes <= 1440
   const title = values.title?.trim() || 'Untitled event'
   const location = [values.venue?.trim(), values.city?.trim()].filter(Boolean).join(', ') || 'Venue and city pending'
   const description = values.description?.trim()
@@ -87,7 +89,10 @@ export function EventPreviewCard({ values, organizationName, expanded = false }:
       <EventCover category={values.category} instant={startInstant} timezone={timezone} showCaption />
       <div className="ev-preview-body">
         <div className="ev-preview-meta-top">
-          <span className="ev-tag">{categoryLabel(values.category)}</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="ev-tag">{categoryLabel(values.category)}</span>
+            {paused && <span className="ev-tag is-amber">Registration paused</span>}
+          </div>
           <span className="ev-preview-cap">{hasCapacity ? `${values.capacity.toLocaleString('en-IN')} seats` : 'Capacity pending'}</span>
         </div>
         <p className="ev-preview-title" aria-hidden={!expanded}>{title}</p>
@@ -108,7 +113,7 @@ export function EventPreviewCard({ values, organizationName, expanded = false }:
         </div>
         <div className="ev-meta-row">
           <Users size={16} aria-hidden="true" />
-          <span>Automatic FIFO waitlist &amp; QR check-in</span>
+          <span>{hasWindow ? `FIFO waitlist · ${values.offer_window_minutes}-min offers · QR check-in` : 'FIFO waitlist & QR check-in'}</span>
         </div>
         <div className="ev-host-row">
           <span className="ev-host-avatar" aria-hidden="true">{initials(organizationName)}</span>

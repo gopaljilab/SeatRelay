@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Bell, CheckCircle2, Copy, Info, LogOut, Mail, Monitor, Moon, Palette, Shield, Sun, User } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -141,30 +141,198 @@ function ProfileSettings({ user }: { user: AccountUser }) {
             signOutError={signOut.isError}
             onSignOut={() => signOut.mutate()}
           />
-          <section className="st-panel">
-            <div className="st-panel-head">
-              <h3>Active sessions</h3>
-            </div>
-            <div className="st-entry">
-              <div className="st-entry-main">
-                <span className="st-avatar tint1" aria-hidden="true"><Monitor size={18} /></span>
-                <div>
-                  <h3>Current browser session</h3>
-                  <small>Active now on this device</small>
-                </div>
-              </div>
-              <span className="st-tag is-purple">This device</span>
-            </div>
-            <div className="st-panel-body" style={{ paddingTop: 0 }}>
-              <div className="st-hint">
-                <Info size={16} aria-hidden="true" />
-                <span>Multi-device session listing, remote session revocation, and in-app password changes are not exposed by the current backend API. Use Sign out above to end this session.</span>
-              </div>
-            </div>
-          </section>
+          <ActiveSessionsPanel userId={user.id} />
         </>
       )}
     </div>
+  )
+}
+
+function describeSession(userAgent?: string) {
+  if (!userAgent) return 'Browser session'
+  const browser = /Edg\//i.test(userAgent) ? 'Edge'
+    : /Chrome\//i.test(userAgent) ? 'Chrome'
+      : /Firefox\//i.test(userAgent) ? 'Firefox'
+        : /Safari\//i.test(userAgent) ? 'Safari'
+          : 'Browser'
+  const os = /iPhone|iPad/i.test(userAgent) ? 'iOS'
+    : /Android/i.test(userAgent) ? 'Android'
+      : /Mac OS X|Macintosh/i.test(userAgent) ? 'macOS'
+        : /Windows/i.test(userAgent) ? 'Windows'
+          : /Linux/i.test(userAgent) ? 'Linux'
+            : ''
+  return os ? `${browser} on ${os}` : `${browser} session`
+}
+
+function formatSessionTime(iso: string) {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime())
+    ? 'Unknown'
+    : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function ActiveSessionsPanel({ userId }: { userId: string }) {
+  const queryClient = useQueryClient()
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [confirmOthers, setConfirmOthers] = useState(false)
+  const [statusMessage, setStatusMessage] = useState('')
+  const sessionsKey = ['private', userId, 'sessions'] as const
+
+  const sessions = useQuery({
+    queryKey: sessionsKey,
+    queryFn: async () => {
+      const auth = requireBackend().auth
+      const [currentRaw, listed] = await Promise.all([
+        auth.$fetch('/get-session').catch(() => null) as Promise<{ session?: { id?: string } } | null>,
+        auth.listSessions(),
+      ])
+      if (listed.error) throw listed.error
+      const currentId = currentRaw?.session?.id ?? null
+      const items = [...listed.data.sessions].sort((a, b) => {
+        if (a.id === currentId) return -1
+        if (b.id === currentId) return 1
+        return Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+      })
+      return { currentId, items }
+    },
+  })
+
+  const revokeOne = useMutation({
+    mutationFn: async (token: string) => {
+      const { error } = await requireBackend().auth.revokeSession({ token })
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      setConfirmId(null)
+      setStatusMessage('Session revoked.')
+      await queryClient.invalidateQueries({ queryKey: sessionsKey })
+    },
+  })
+
+  const revokeOthers = useMutation({
+    mutationFn: async () => {
+      const { error } = await requireBackend().auth.revokeOtherSessions()
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      setConfirmOthers(false)
+      setStatusMessage('Signed out other devices.')
+      await queryClient.invalidateQueries({ queryKey: sessionsKey })
+    },
+  })
+
+  const items = sessions.data?.items ?? []
+  const currentId = sessions.data?.currentId ?? null
+  const hasOtherSessions = items.some((item) => item.id !== currentId)
+
+  return (
+    <section className="st-panel" aria-labelledby="active-sessions-title">
+      <div className="st-panel-head">
+        <h3 id="active-sessions-title">Active sessions</h3>
+        {hasOtherSessions && !confirmOthers && (
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={revokeOthers.isPending || revokeOne.isPending}
+            onClick={() => { setConfirmOthers(true); setStatusMessage('') }}
+          >
+            Sign out other devices
+          </button>
+        )}
+      </div>
+
+      {confirmOthers && (
+        <div className="st-panel-body" style={{ borderBottom: '1px solid var(--st-line)' }}>
+          <p style={{ marginBottom: 12 }}>Sign out all other devices? This browser will stay signed in.</p>
+          <div className="account-actions">
+            <button type="button" className="button button-danger" disabled={revokeOthers.isPending} onClick={() => revokeOthers.mutate()}>
+              {revokeOthers.isPending ? 'Signing out…' : 'Confirm sign out others'}
+            </button>
+            <button type="button" className="button button-outline" disabled={revokeOthers.isPending} onClick={() => setConfirmOthers(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {sessions.isPending ? (
+        <div className="st-panel-body"><p role="status">Loading active sessions…</p></div>
+      ) : sessions.isError ? (
+        <div className="st-panel-body">
+          <p role="alert" className="field-error" style={{ marginBottom: 12 }}>Couldn’t load active sessions.</p>
+          <button type="button" className="button button-outline" onClick={() => void sessions.refetch()}>Try again</button>
+        </div>
+      ) : (
+        <>
+          {items.map((item) => {
+            const isCurrent = item.id === currentId
+            const confirming = confirmId === item.id
+            return (
+              <div className="st-entry" key={item.id}>
+                <div className="st-entry-main">
+                  <span className="st-avatar tint1" aria-hidden="true"><Monitor size={18} /></span>
+                  <div>
+                    <h3>{describeSession(item.userAgent)}</h3>
+                    <small>
+                      Last active {formatSessionTime(item.updatedAt)}
+                      {item.ipAddress ? ` · ${item.ipAddress}` : ''}
+                    </small>
+                  </div>
+                </div>
+                {isCurrent ? (
+                  <span className="st-tag is-purple">This device</span>
+                ) : confirming ? (
+                  <div className="account-actions">
+                    <button
+                      type="button"
+                      className="button button-danger"
+                      disabled={revokeOne.isPending}
+                      onClick={() => revokeOne.mutate(item.token)}
+                    >
+                      {revokeOne.isPending ? 'Revoking…' : 'Confirm revoke'}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      disabled={revokeOne.isPending}
+                      onClick={() => setConfirmId(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    disabled={revokeOne.isPending || revokeOthers.isPending}
+                    onClick={() => { setConfirmId(item.id); setStatusMessage('') }}
+                  >
+                    Revoke
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          {(revokeOne.isError || revokeOthers.isError) && (
+            <div className="st-panel-body" style={{ paddingTop: 0 }}>
+              <p role="alert" className="field-error">Couldn’t revoke that session. Try again.</p>
+            </div>
+          )}
+          {statusMessage && (
+            <div className="st-panel-body" style={{ paddingTop: 0 }}>
+              <p role="status" className="green-text">{statusMessage}</p>
+            </div>
+          )}
+        </>
+      )}
+
+      <div className="st-panel-body" style={{ paddingTop: 10 }}>
+        <div className="st-hint">
+          <Info size={16} aria-hidden="true" />
+          <span>Session tokens are never displayed here. In-app password changes are not wired into this screen yet.</span>
+        </div>
+      </div>
+    </section>
   )
 }
 

@@ -13,7 +13,8 @@ export function EventFields({ register, errors, disabled, section = 'all', onFie
   onFieldChange?: (name: keyof EventFormFields, value: string | number) => void
 }) {
   function attributes(name: keyof EventFormFields) {
-    const registered = register(name, name === 'capacity' ? { valueAsNumber: true } : undefined)
+    const isNumber = name === 'capacity' || name === 'offer_window_minutes'
+    const registered = register(name, isNumber ? { valueAsNumber: true } : undefined)
     return {
       id: `event-${name}`,
       'aria-invalid': Boolean(errors[name]),
@@ -22,7 +23,7 @@ export function EventFields({ register, errors, disabled, section = 'all', onFie
       onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         void registered.onChange(event)
         if (!onFieldChange) return
-        if (name === 'capacity') {
+        if (isNumber) {
           const raw = event.currentTarget.value
           onFieldChange(name, raw === '' ? Number.NaN : Number(raw))
         } else {
@@ -120,11 +121,20 @@ export function EventFields({ register, errors, disabled, section = 'all', onFie
       )}
 
       {showRegistration && (
-        <div className="ev-field">
-          <label htmlFor="event-capacity">Capacity</label>
-          <input type="number" min={1} max={100_000} inputMode="numeric" {...attributes('capacity')} />
-          <p className="ev-hint">Accepts whole numbers from 1 to 100,000. The server enforces active bookings and holds on update.</p>
-          {errorText('capacity')}
+        <div className="ev-duo">
+          <div className="ev-field">
+            <label htmlFor="event-capacity">Capacity</label>
+            <input type="number" min={1} max={100_000} inputMode="numeric" {...attributes('capacity')} />
+            <p className="ev-hint">Whole numbers from 1 to 100,000. Cannot undercut active bookings or holds.</p>
+            {errorText('capacity')}
+          </div>
+
+          <div className="ev-field">
+            <label htmlFor="event-offer_window_minutes">Offer window (minutes)</label>
+            <input type="number" min={1} max={1440} inputMode="numeric" {...attributes('offer_window_minutes')} />
+            <p className="ev-hint">How long a waitlisted attendee has to accept (1–1,440 min), capped by confirmation deadline.</p>
+            {errorText('offer_window_minutes')}
+          </div>
         </div>
       )}
     </fieldset>

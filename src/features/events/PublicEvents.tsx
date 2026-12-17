@@ -160,7 +160,10 @@ export function PublicDiscovery() {
                   <div className="att-card-body">
                     <div className="att-card-top">
                       <span className="att-category">{categoryLabel(event.category)}</span>
-                      <span className="att-tag is-gray">{event.capacity.toLocaleString('en-IN')} seats</span>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        {event.registration_paused && <span className="att-tag is-amber">Registration paused</span>}
+                        <span className="att-tag is-gray">{event.capacity.toLocaleString('en-IN')} seats</span>
+                      </div>
                     </div>
                     <h2>{event.title}</h2>
                     <p className="att-meta">
@@ -233,7 +236,10 @@ function PublishedEvent({ event }: { event: NonNullable<Awaited<ReturnType<typeo
       <aside className="att-booking" aria-label="Event information">
         <div className="att-booking-head">
           <h2>Event information</h2>
-          <span className="att-tag">{event.capacity.toLocaleString('en-IN')} seats</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {event.registration_paused && <span className="att-tag is-amber">Registration paused</span>}
+            <span className="att-tag">{event.capacity.toLocaleString('en-IN')} seats</span>
+          </div>
         </div>
 
         <div className="att-facts">
@@ -266,7 +272,7 @@ function PublishedEvent({ event }: { event: NonNullable<Awaited<ReturnType<typeo
           <div><dt>Confirmation deadline</dt><dd><time dateTime={event.confirmation_deadline}>{eventDate(event.confirmation_deadline, event.timezone)}</time></dd></div>
         </dl>
 
-        <EventRegistration eventId={event.id} registrationClosesAt={event.registration_closes_at} />
+        <EventRegistration eventId={event.id} registrationClosesAt={event.registration_closes_at} registrationPaused={event.registration_paused} />
       </aside>
     </div>
   )

@@ -30,4 +30,11 @@ describe('event schedule', () => {
       starts_at,
     }).success).toBe(false)
   })
+
+  it('defaults offer window to 15 minutes and enforces 1..1440 bounds', () => {
+    expect(eventFormSchema.parse(fields).offer_window_minutes).toBe(15)
+    expect(eventFormSchema.parse({ ...fields, offer_window_minutes: 30 }).offer_window_minutes).toBe(30)
+    expect(eventFormSchema.safeParse({ ...fields, offer_window_minutes: 0 }).success).toBe(false)
+    expect(eventFormSchema.safeParse({ ...fields, offer_window_minutes: 1441 }).success).toBe(false)
+  })
 })

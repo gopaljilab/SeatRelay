@@ -14,6 +14,7 @@ const seatMessages: Record<string, string> = {
   canceled: 'Your registration has been canceled.',
   expired: 'Your seat offer or waitlist entry has expired.',
   registration_closed: 'Registration for this event is closed.',
+  registration_paused: 'Registration is currently paused by the organizer.',
   verification_required: 'Verify your email before registering.',
   offer_unavailable: 'This seat offer is no longer available.',
   event_unavailable: 'This event is no longer available.',
@@ -23,7 +24,11 @@ const seatMessages: Record<string, string> = {
   already_checked_in: 'You’ve already checked in. Your registration remains confirmed.',
 }
 
-export function EventRegistration({ eventId, registrationClosesAt }: { eventId: string; registrationClosesAt: string }) {
+export function EventRegistration({ eventId, registrationClosesAt, registrationPaused = false }: {
+  eventId: string
+  registrationClosesAt: string
+  registrationPaused?: boolean
+}) {
   const session = useAuthSession()
   const userId = session.data?.user.id
   const seats = useMySeats(userId, eventId)
@@ -44,9 +49,11 @@ export function EventRegistration({ eventId, registrationClosesAt }: { eventId: 
     <section className="panel account-panel seat-panel" aria-labelledby="seat-registration-title">
       <h2 id="seat-registration-title">Registration</h2>
       {session.isPending ? <p role="status">Checking your session…</p>
-        : !userId ? open
-          ? <Link className="button button-primary" style={{ width: '100%', justifyContent: 'center' }} to={`/sign-in?next=${encodeURIComponent(`/events/${eventId}`)}`}>Sign in to register</Link>
-          : <p className="att-offer-note">Registration is closed.</p>
+        : !userId ? registrationPaused
+          ? <p className="att-offer-note">Registration is currently paused by the organizer.</p>
+          : open
+            ? <Link className="button button-primary" style={{ width: '100%', justifyContent: 'center' }} to={`/sign-in?next=${encodeURIComponent(`/events/${eventId}`)}`}>Sign in to register</Link>
+            : <p className="att-offer-note">Registration is closed.</p>
         : seats.isPending || management.isPending ? <p role="status">Checking your registration…</p>
         : seats.isError || management.isError ? <div role="alert"><p>Couldn’t load your registration.</p>
           <button className="button button-outline" type="button" onClick={() => { void seats.refetch(); void management.refetch() }}>Try again</button></div>
@@ -55,17 +62,18 @@ export function EventRegistration({ eventId, registrationClosesAt }: { eventId: 
             <p><strong>You manage this event.</strong> Attendee registration is reserved for guests.</p>
             <Link className="button button-outline" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} to={`/organizer/events/${eventId}/edit`}>Manage this event</Link>
           </div>}
-          {(!management.data || registration) && <SeatActions userId={userId} eventId={eventId} seat={registration} registrationOpen={open} now={now} />}
+          {(!management.data || registration) && <SeatActions userId={userId} eventId={eventId} seat={registration} registrationOpen={open} registrationPaused={registrationPaused} now={now} />}
         </>}
     </section>
   )
 }
 
-export function SeatActions({ userId, eventId, seat, registrationOpen = false, now, onAccepted }: {
+export function SeatActions({ userId, eventId, seat, registrationOpen = false, registrationPaused = false, now, onAccepted }: {
   userId: string
   eventId: string
   seat?: AttendeeSeat
   registrationOpen?: boolean
+  registrationPaused?: boolean
   now: number
   onAccepted?: () => void
 }) {
@@ -150,13 +158,15 @@ export function SeatActions({ userId, eventId, seat, registrationOpen = false, n
         </Link>
       )}
 
-      {!seat && (registrationOpen
-        ? <>
-          <button type="button" className="button button-primary" disabled={mutation.isPending}
-            onClick={() => mutation.mutate('register')}>{mutation.isPending ? 'Registering…' : 'Register for this event'}</button>
-          <p className="att-offer-note">If all seats are held, we’ll add you to the waitlist.</p>
-        </>
-        : <p className="att-offer-note">Registration is closed.</p>)}
+      {!seat && (registrationPaused
+        ? <p className="att-offer-note">Registration is currently paused by the organizer.</p>
+        : registrationOpen
+          ? <>
+            <button type="button" className="button button-primary" disabled={mutation.isPending}
+              onClick={() => mutation.mutate('register')}>{mutation.isPending ? 'Registering…' : 'Register for this event'}</button>
+            <p className="att-offer-note">If all seats are held, we’ll add you to the waitlist.</p>
+          </>
+          : <p className="att-offer-note">Registration is closed.</p>)}
 
       {hasOffer && !offerElapsed && !confirmCancel && (
         <div className="account-actions">

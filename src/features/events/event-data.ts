@@ -6,7 +6,7 @@ export type ManagedEvent = Database['public']['Tables']['events']['Row']
 
 export const publicEventKeys = ['public-events'] as const
 export const eventPageSize = 12
-const publicFields = 'id,title,description,category,venue,city,capacity,timezone,starts_at,registration_closes_at,confirmation_deadline'
+const publicFields = 'id,title,description,category,venue,city,capacity,timezone,starts_at,registration_closes_at,confirmation_deadline,registration_paused,offer_window_minutes'
 
 export async function findPublicEvents(filters: { title: string; city: string; category: string; page: number }) {
   const from = (filters.page - 1) * eventPageSize
@@ -54,7 +54,10 @@ export async function createEvent(organizationId: string, values: EventValues) {
 
 export class EventConflict extends Error {}
 
-export async function updateEvent(event: ManagedEvent, values: EventValues | { status: 'published' | 'canceled' }) {
+export async function updateEvent(
+  event: ManagedEvent,
+  values: EventValues | { status: 'published' | 'canceled' } | { registration_paused: boolean },
+) {
   const { data, error } = await requireBackend().from('events').update(values)
     .eq('id', event.id).eq('revision', event.revision).select().maybeSingle()
   if (error) throw error

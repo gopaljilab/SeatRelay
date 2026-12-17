@@ -133,9 +133,11 @@ export type Database = {
           created_at: string
           description: string
           id: string
+          offer_window_minutes: number
           organization_id: string
           published_at: string | null
           registration_closes_at: string
+          registration_paused: boolean
           revision: number
           starts_at: string
           status: string
@@ -153,9 +155,11 @@ export type Database = {
           created_at?: string
           description: string
           id?: string
+          offer_window_minutes?: number
           organization_id: string
           published_at?: string | null
           registration_closes_at: string
+          registration_paused?: boolean
           revision?: number
           starts_at: string
           status?: string
@@ -173,9 +177,11 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
+          offer_window_minutes?: number
           organization_id?: string
           published_at?: string | null
           registration_closes_at?: string
+          registration_paused?: boolean
           revision?: number
           starts_at?: string
           status?: string
