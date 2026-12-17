@@ -48,7 +48,7 @@ test('reduced motion displays the complete landing page without loading scroll e
 test('landing sections and controls fit each supported width', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  for (const width of [280, 360, 390, 768, 1024, 1440]) {
+  for (const width of [280, 320, 360, 375, 390, 430, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 780 })
     await expect(page.getByRole('button', { name: 'Calculate impact' })).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)

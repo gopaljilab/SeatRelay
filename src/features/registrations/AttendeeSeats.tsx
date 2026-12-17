@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { requireBackend } from '../../lib/amplify'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowRight, Bell, CalendarDays, CheckCircle2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -8,6 +9,7 @@ import { eventDate, eventIdPattern } from '../events/event-display'
 import { notificationsKey, readNotifications, useMySeats, useSeatClock, type AttendeeSeat } from './seat-data'
 import { SeatActions } from './SeatPanel'
 
+const alertTitles:Record<string,string>={offer:'Seat offer',confirmed:'Registration confirmed',waitlisted:'Joined waitlist',accepted:'Offer accepted',expired:'Waitlist place expired',canceled:'Event canceled',reminder:'Upcoming event'}
 type SeatView = 'overview' | 'events' | 'waitlist' | 'offers' | 'notifications'
 const descriptions = {
   overview: { title: 'Attendee overview', text: 'Your upcoming events, waitlist places and seat offers.' },
@@ -43,6 +45,13 @@ function SignedInSeats({ userId, view }: { userId: string; view: SeatView }) {
     enabled: view === 'notifications',
     refetchInterval: 5_000,
     refetchOnWindowFocus: 'always',
+  })
+  const receipt=useMutation({
+    mutationFn:async({id,kind}:{id:string;kind:string})=>{
+      const {error}=await requireBackend().from(kind==='offer'?'notifications':'event_notices').update({is_read:true}).eq('id',id).select('id').single()
+      if(error) throw error
+    },
+    onSuccess:async()=>{await notifications.refetch()}
   })
   const confirmedOffer = accepted && current.some((seat) => seat.registration_id === accepted.registration_id
     && seat.registration_status === 'confirmed' && seat.event_status === 'published') ? accepted : null
@@ -96,29 +105,32 @@ function SignedInSeats({ userId, view }: { userId: string; view: SeatView }) {
         <SeatOverview seats={current} now={now} />
       ) : view === 'notifications' ? (
         notifications.data?.length ? (
+          <><p>{notifications.data.filter(n=>!n.is_read).length} unread in the latest {notifications.data.length} alerts</p>
+          {receipt.isError && <p role="alert">Could not mark as read. Try again.</p>}
           <ul className="att-list">
             {notifications.data.map((notification) => {
               const seat = current.find(({ event_id }) => event_id === notification.event_id)
-              const actionable = seat && seat.offer_id === notification.offer_id && hasActiveOffer(seat, now)
+              const actionable = notification.offer_id && seat && seat.offer_id === notification.offer_id && hasActiveOffer(seat, now)
               return (
                 <li className="att-listrow is-simple" key={notification.id}>
                   <div className="att-listrow-body">
                     <span className={`att-tag ${actionable ? 'is-amber' : 'is-gray'}`} style={{ width: 'fit-content' }}>
-                      <Bell size={13} aria-hidden="true" /> {actionable ? 'Offer active' : 'Past alert'}
+                      <Bell size={13} aria-hidden="true" /> {actionable ? 'Offer active' : notification.kind==='offer'?'Past alert':'Event update'}
                     </span>
-                    <h2>Seat offer for {seat?.event_title ?? 'your event'}</h2>
+                    {!notification.is_read && <button className="button button-outline" disabled={receipt.isPending} onClick={()=>receipt.mutate(notification)}>Mark as read</button>}
+                    <h2>{alertTitles[notification.kind]} for {seat?.event_title ?? 'your event'}</h2>
                     <p className="att-meta">
                       <CalendarDays size={15} aria-hidden="true" />
                       <time dateTime={notification.created_at}>{eventDate(notification.created_at, seat?.timezone ?? 'Asia/Kolkata')}</time>
                     </p>
                   </div>
-                  {actionable
+                  {notification.kind!=='offer' ? null : actionable
                     ? <Link to={`/attendee/offers?event=${seat.event_id}`} className="button button-primary">View current offers <ArrowRight size={15} aria-hidden="true" /></Link>
                     : <Link to="/attendee/events" className="button button-outline">Review your events <ArrowRight size={15} aria-hidden="true" /></Link>}
                 </li>
               )
             })}
-          </ul>
+          </ul></>
         ) : (
           <div className="att-empty">
             <img src="/auditorium.png" width={640} height={426} alt="" decoding="async" />

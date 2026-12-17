@@ -7,7 +7,7 @@ type Mail = { Text: string }
 test.skip(!process.env.SEATRELAY_TEST_URL, 'Requires the frontend started by aws amplifygen3 local run.')
 
 test('verifies a local account and manages organization membership', async ({ page, baseURL }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(150_000)
   const origin = assertLoopback(baseURL).origin
   const fixtures = createFixtures()
   const owner = fixtures.account('browser-owner')
@@ -74,16 +74,75 @@ test('verifies a local account and manages organization membership', async ({ pa
     await page.getByRole('button', { name: `Remove ${member.id}` }).click()
     await expect(role).toHaveCount(0)
 
+    await page.getByRole('button',{name:'Invitations'}).click()
+    await page.getByLabel('Teammate email').fill(teammate.email)
+    await page.getByRole('button',{name:'Invite teammate'}).click()
+    await expect(page.getByText(teammate.email,{exact:false})).toBeVisible()
+    const invites=await member.client.rpc('team_invitations')
+    expect(invites.data).toHaveLength(1)
+    await page.getByRole('button',{name:'Revoke',exact:true}).click()
+    await expect(page.getByText(/No pending invitations/)).toBeVisible()
+    await page.getByRole('tab',{name:'Organization details'}).click()
+    await page.getByLabel('Organization name').fill('Renamed team')
+    await page.getByRole('button',{name:'Save organization'}).click()
+    await expect(page.getByText('Organization saved.')).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading',{name:'Renamed team'})).toBeVisible()
     await page.goto('/account')
     await page.getByLabel('Display name').fill('Updated demo name')
     await page.getByRole('button', { name: 'Save profile' }).click()
     await expect(page.getByRole('status')).toHaveText('Profile saved.')
     await page.reload()
     await expect(page.getByLabel('Display name')).toHaveValue('Updated demo name')
+    await page.getByRole('tab',{name:'Notifications'}).click()
+    await page.getByLabel(/Registration emails/).check()
+    await expect(page.getByText('Preference saved.')).toBeVisible()
+    await page.reload()
+    await page.getByRole('tab',{name:'Notifications'}).click()
+    await expect(page.getByLabel(/Registration emails/)).toBeChecked()
+    for(const all of [false,true]){
+      const device=fixtures.makeClient()
+      expect((await device.auth.signIn.email({email:owner.email,password:owner.password})).error).toBeNull()
+      await page.reload()
+      await page.getByRole('tab',{name:'Account & security'}).click()
+      await expect(page.getByText('This device',{exact:true})).toBeVisible()
+      await page.getByRole('button',{name:all?'Sign out other devices':'Revoke',exact:true}).click()
+      await page.getByRole('button',{name:all?'Confirm sign out others':'Confirm revoke'}).click()
+      await expect(page.getByText(all?'Signed out other devices.':'Session revoked.')).toBeVisible()
+      await expect(page.getByRole('button',{name:'Revoke',exact:true})).toHaveCount(0)
+    }
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await expect(page).toHaveURL(/\/sign-in/)
     await page.goto('/organizer/settings')
     await expect(page).toHaveURL(/\/sign-in\?next=/)
+    await page.getByText('Forgot password?').click()
+    await expect(page.getByRole('heading',{name:'Reset password'})).toBeVisible()
+    await page.getByLabel('Email address').fill(owner.email)
+    await page.getByText('Send reset link').click()
+    await expect(page.getByRole('status')).toContainText('check your email')
+    let resetLink=''
+    await expect.poll(async()=>{
+      const result=await (await fetch(search)).json()
+      for(const summary of result.messages){
+        const mail=await (await fetch(new URL('/api/v1/message/'+summary.ID,fixtures.mail))).json()
+        resetLink=mail.Text.match(/https?:\/\/[^\s<>]+/g)?.find((link:string)=>{
+          const target=new URL(link)
+          return (target.origin===fixtures.api.origin && target.pathname.includes('reset-password')) ||
+            (target.origin===origin && target.searchParams.has('token'))
+        }) ?? ''
+        if(resetLink) break
+      }
+      return Boolean(resetLink)
+    },{timeout:12000}).toBe(true)
+    await page.goto(resetLink)
+    await page.getByLabel('New password').fill(owner.password+'X')
+    await page.getByText('Update password').click()
+    await expect(page.getByRole('status')).toContainText('Password updated')
+    await page.getByText('Back to sign in').click()
+    await page.getByLabel('Email address').fill(owner.email)
+    await page.getByLabel('Password',{exact:true}).fill(owner.password+'X')
+    await page.getByRole('button',{name:'Sign in',exact:true}).click()
+    await expect(page).toHaveURL(origin+'/attendee')
   } finally {
     await page.close()
     fixtures.cleanup()

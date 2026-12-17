@@ -49,7 +49,9 @@ export function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
   const { title, description, sloganStart, sloganAccent } = modeCopy[mode]
   const signup = mode === 'sign-up'
 
-  if (session.data?.user) return <Navigate replace to={next} />
+  const recovery=!signup && params.has('recover')
+  const token=params.get('token')
+  if (!recovery && session.data?.user) return <Navigate replace to={next} />
 
   return (
     <div className="auth-shell">
@@ -83,10 +85,10 @@ export function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
 
       <section className="auth-form-col" aria-labelledby="auth-heading">
         <div className={`auth-formbox${signup ? ' is-register' : ''}`}>
-          <h1 className="auth-heading" id="auth-heading">{title}</h1>
-          <p className="auth-subtitle">{description}</p>
+          <h1 className="auth-heading" id="auth-heading">{recovery ? 'Reset password' : title}</h1>
+          <p className="auth-subtitle">{recovery ? token ? 'Choose a new password.' : 'Request a secure link by email.' : description}</p>
           {backend
-            ? <AuthForm key={mode} mode={mode} next={next} confirmed={params.get('confirmed') === '1'} />
+            ? recovery ? <Recovery key={token} token={token}/> : <AuthForm key={mode} mode={mode} next={next} confirmed={params.get('confirmed') === '1'} />
             : (
               <div className="auth-unavailable">
                 <PageState kind="error" title="Account services are unavailable">
@@ -230,6 +232,7 @@ function AuthForm({ mode, next, confirmed }: {
           <ArrowRight size={20} strokeWidth={1.9} aria-hidden="true" />
         </button>
       </form>
+      {!signup && <p className="auth-switch"><Link to="/sign-in?recover=1">Forgot password?</Link></p>}
       <p className="auth-switch">
         {signup ? 'Already have an account?' : 'New to SeatRelay?'}{' '}
         <Link to={`/${signup ? 'sign-in' : 'sign-up'}${nextQuery}`}>
@@ -238,4 +241,31 @@ function AuthForm({ mode, next, confirmed }: {
       </p>
     </>
   )
+}
+
+function Recovery({token}:{token:string|null}) {
+  const [state,setState]=useState<'idle'|'sending'|'done'|'failed'>('idle')
+  return <>
+    {state==='done' ? <p role="status">{token?'Password updated. Sign in with your new password.':'If that account exists, check your email for a reset link.'}</p> :
+      <form className="auth-form" onSubmit={async e=>{
+        e.preventDefault()
+        if(!backend || state==='sending') return
+        const value=String(new FormData(e.currentTarget).get('value'))
+        setState('sending')
+        try {
+          const response=token
+            ? await backend.auth.resetPassword({token,newPassword:value})
+            : await backend.auth.requestPasswordReset({email:value.trim(),redirectTo:new URL('/sign-in?recover=1',location.origin).href})
+          if(response.error) throw response.error
+          if(token) history.replaceState(history.state,'','/sign-in')
+          setState('done')
+        } catch { setState('failed') }
+      }}>
+        <label htmlFor="recovery-value">{token?'New password':'Email address'}</label>
+        <div className="auth-control"><input id="recovery-value" type={token?'password':'email'} autoComplete={token?'new-password':'email'} name="value" required minLength={token?8:undefined} maxLength={token?128:254}/></div>
+        {state==='failed' && <p role="alert">Reset failed. Please request another link or try again later.</p>}
+        <button className="auth-submit" disabled={state==='sending'}>{token?'Update password':'Send reset link'}</button>
+      </form>}
+    <p className="auth-switch"><Link replace to="/sign-in">Back to sign in</Link></p>
+  </>
 }

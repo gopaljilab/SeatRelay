@@ -6,6 +6,8 @@ import type { ManagedEvent } from './event-data'
 const scheduleFields = ['registration_closes_at', 'confirmation_deadline', 'starts_at'] as const
 
 const draftFields = z.object({
+  cover_jpeg: z.string().max(60000).default(''),
+  visibility: z.enum(['public','unlisted']).default('public'),
   title: z.string().trim().min(1, 'Enter an event title.').max(120),
   description: z.string().trim().min(1, 'Describe the event.').max(4000),
   category: z.custom<EventCategory>((value) => typeof value === 'string' && isEventCategory(value), 'Choose an event category.'),
@@ -66,6 +68,8 @@ export function eventFormDefaults(event?: ManagedEvent): EventFormFields {
   }
 
   return {
+    cover_jpeg: event?.cover_jpeg ?? '',
+    visibility: event?.visibility==='unlisted'?'unlisted':'public',
     title: event?.title ?? '',
     description: event?.description ?? '',
     category: event && isEventCategory(event.category) ? event.category : 'meetup',

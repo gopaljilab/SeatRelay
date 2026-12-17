@@ -60,6 +60,14 @@ export function EventFields({ register, errors, disabled, section = 'all', onFie
           </div>
 
           <div className="ev-field">
+            <label htmlFor="event-visibility">Visibility</label>
+            <select {...attributes('visibility')}>
+              <option value="public">Public · listed in discovery</option>
+              <option value="unlisted">Unlisted · anyone with the link</option>
+            </select>
+            {errorText('visibility')}
+          </div>
+          <div className="ev-field">
             <label htmlFor="event-category">Category</label>
             <select {...attributes('category')}>
               {Object.entries(eventCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

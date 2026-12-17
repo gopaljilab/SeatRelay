@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, test, type Page } from '@playwright/test'
@@ -34,12 +35,14 @@ async function signIn(page: Page, account: { email: string; password: string }) 
 }
 
 test('takes a seat from organizer setup to waitlist recovery, QR admission and reporting', async ({ page, browser, baseURL, isMobile, hasTouch }) => {
-  test.setTimeout(180_000)
+  const idle=process.env.SEATRELAY_IDLE_REHEARSAL==='1'
+  test.setTimeout(240_000)
   const origin = assertLoopback(baseURL).origin
   const fixtures = createFixtures()
   const owner = fixtures.account('journey-owner')
   const first = fixtures.account('journey-first')
   const next = fixtures.account('journey-next')
+  const middle=idle ? fixtures.account('journey-middle') : undefined
   const organization = fixtures.organization(owner, 'journey-team')
   const outside = fixtures.organization(first, 'journey-outside')
   const title = `${organization.slug} meetup`
@@ -51,12 +54,40 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
   const later = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString().slice(0, 16)
 
   try {
+    if(middle){
+      for(const account of [owner,first,middle,next]){
+        await visit(page,'/sign-up')
+        await page.getByLabel('Display name').fill(account.name)
+        await page.getByLabel('Email address').fill(account.email)
+        await page.getByLabel('Password',{exact:true}).fill(account.password)
+        await page.getByRole('button',{name:'Create account',exact:true}).click()
+        await expect(page.getByRole('heading',{name:'Check your email'})).toBeVisible()
+        const search=new URL('/api/v1/search',fixtures.mail)
+        search.searchParams.set('query','to:'+account.email)
+        let id=''
+        await expect.poll(async()=>{
+          id=(await (await fetch(search)).json()).messages?.[0]?.ID
+          return !!id
+        }).toBe(true)
+        const mail=await (await fetch(new URL('/api/v1/message/'+id,fixtures.mail))).json()
+        const url=new URL(mail.Text.match(/https?:\/\/[^\s<>]+/)[0])
+        expect(url.origin).toEqual(fixtures.api.origin)
+        expect(url.pathname).toEqual('/auth/verify-email')
+        await page.goto(url.href)
+        await expect(page).toHaveURL(/sign-in/)
+      }
+      const client=fixtures.makeClient()
+      expect((await client.auth.signIn.email({email:first.email,password:first.password})).error).toBeNull()
+      expect((await client.from('profiles').insert({display_name:first.name})).error).toBeNull()
+      expect((await client.from('organizations').insert(outside)).error).toBeNull()
+    } else {
     await fixtures.verifiedAccount(owner)
     const outsideOwner = await fixtures.verifiedAccount(first)
     await fixtures.verifiedAccount(next)
     expect((await outsideOwner.client.from('profiles').insert({ display_name: first.name })).error).toBeNull()
     expect((await outsideOwner.client.from('organizations').insert(outside)).error).toBeNull()
 
+    }
     await visit(page, '/')
     await page.locator('#product').getByRole('link', { name: 'Create an event' }).click()
     await signIn(page, owner)
@@ -69,6 +100,7 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await page.getByLabel('Description').fill('A local attendee and organizer journey.')
     await page.getByLabel('Venue').fill('Test auditorium')
     await page.getByLabel('Capacity', { exact: true }).fill('1')
+    if(idle) await page.getByLabel('Offer window (minutes)').fill('1')
     await page.getByLabel('Event time zone').fill('UTC')
     await page.getByLabel('Event start').fill(later(3))
     await page.getByLabel('Registration closes').fill(later(1))
@@ -77,6 +109,11 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await page.getByRole('button', { name: 'Publish event' }).click()
     const publicLink = page.getByRole('link', { name: 'View public event' })
     await expect(publicLink).toBeVisible()
+    await page.getByRole('button',{name:'Pause registration',exact:true}).click()
+    await expect(page.getByText('Registration paused.',{exact:true})).toBeVisible()
+    await page.reload()
+    await page.getByRole('button',{name:'Resume registration'}).click()
+    await expect(page.getByText('Registration resumed.',{exact:true})).toBeVisible()
     const eventPath = (await publicLink.getAttribute('href'))!
     const eventId = eventPath.slice('/events/'.length)
     await publicLink.click()
@@ -91,6 +128,16 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await firstPage.getByRole('button', { name: 'Register for this event' }).click()
     await expect(firstPage.getByRole('link', { name: 'Open digital ticket' })).toBeVisible()
 
+    if(middle){
+      const b=await browser.newPage(options)
+      try {
+        await visit(b,eventPath)
+        await b.getByRole('link',{name:'Sign in to register'}).click()
+        await signIn(b,middle)
+        await b.getByRole('button',{name:'Register for this event'}).click()
+        await expect(b.getByText('You’re number 1 on the waitlist.')).toBeVisible()
+      } finally {await b.close()}
+    }
     await visit(nextPage, '/sign-in')
     await signIn(nextPage, next)
     await expect(nextPage).toHaveURL(`${origin}/attendee`)
@@ -102,14 +149,17 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await nextPage.getByRole('button', { name: 'Search events' }).click()
     await nextPage.getByRole('article').filter({ hasText: title }).getByRole('link', { name: 'Event details' }).click()
     await nextPage.getByRole('button', { name: 'Register for this event' }).click()
-    await expect(nextPage.getByText('You’re number 1 on the waitlist.')).toBeVisible()
+    await expect(nextPage.getByText(middle?'You’re number 2 on the waitlist.':'You’re number 1 on the waitlist.')).toBeVisible()
 
     await page.getByRole('link', { name: 'Organization events', exact: true }).click()
     await page.getByRole('link', { name: `Seat activity for ${title}` }).click()
     const activityPath = new URL(page.url()).pathname
     const allocation = page.getByRole('region', { name: 'Seat allocation' })
     const recentActivity = page.getByRole('region', { name: 'Recent activity' })
-    await expect(recentActivity.getByText('Attendee joined the waitlist')).toBeVisible()
+    const joins=recentActivity.getByText('Attendee joined the waitlist')
+    await expect(joins).toHaveCount(middle?2:1,{timeout:15000})
+    await expect(joins.first()).toBeVisible()
+    if(middle) await expect(joins.nth(1)).toBeVisible()
     await expectAccessible(page)
 
     await firstPage.getByRole('button', { name: 'Cancel registration', exact: true }).click()
@@ -118,7 +168,21 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await expect(recentActivity.getByText('Seat offered to the next attendee')).toBeVisible({ timeout: 10_000 })
     const counts = page.locator('dl[aria-label="Seat counts"]')
     await expect(counts.locator('div').filter({ hasText: 'Waiting' }).locator('dd')).toContainText('1 active offers')
-    expect(await deliverEventMail(origin, eventId)).toEqual({ delivered: 1, deferred: 0 })
+    if(middle){
+      const subject='Seat offer for '+title
+      await expect.poll(async()=> (await findMail(fixtures.mail,middle.email,subject)).length,{timeout:30000}).toBe(1)
+      const b=await browser.newPage(options)
+      try {
+        await visit(b,'/sign-in')
+        await signIn(b,middle)
+        await expect(b).toHaveURL(origin+'/attendee')
+        await visit(b,'/attendee/notifications')
+        await expect(b.getByText('Seat offer for '+title)).toBeVisible()
+      } finally { await b.close() }
+      await Promise.all([page,firstPage,nextPage].map(p=>p.goto('about:blank')))
+      await expect.poll(async()=> (await findMail(fixtures.mail,next.email,subject)).length,{timeout:95000,intervals:[3000]}).toBe(1)
+      await visit(page,activityPath)
+    } else expect(await deliverEventMail(origin, eventId)).toEqual({ delivered: 1, deferred: 0 })
     expect(await deliverEventMail(origin, eventId)).toEqual({ delivered: 0, deferred: 0 })
     const offers = await findMail(fixtures.mail, next.email, `Seat offer for ${title}`)
     expect(offers).toHaveLength(1)
@@ -168,6 +232,13 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await expect(metrics.locator('div').filter({ hasText: 'Recorded check-ins' }).locator('dd .org-stat-value')).toHaveText('1')
     await expect(metrics.locator('div').filter({ hasText: 'Recovered seats' }).locator('dd .org-stat-value')).toHaveText('1')
 
+    await page.reload()
+    const download=page.waitForEvent('download')
+    await page.getByRole('button',{name:'Export CSV'}).click()
+    const csv=await readFile(await (await download).path(),'utf8')
+    for(const line of ['Confirmed attendees,1','Recorded check-ins,1','Recovered seats (accepted offers),1','Active offers,0','Available seats,0']){
+      expect(csv).toContain('Summary,'+line)
+    }
     await visit(nextPage, '/attendee/notifications')
     await expect(nextPage.getByRole('link', { name: 'View current offers' })).toHaveCount(0)
     await nextPage.getByRole('link', { name: 'Review your events' }).click()
@@ -180,7 +251,8 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await page.getByRole('button', { name: 'Cancel event', exact: true }).click()
     await page.getByRole('button', { name: 'Confirm cancellation' }).click()
     await expect(page.getByRole('status')).toHaveText('Event canceled.')
-    expect(await deliverEventMail(origin, eventId)).toEqual({ delivered: 1, deferred: 0 })
+    if(middle) await expect.poll(async()=> (await findMail(fixtures.mail,next.email,'Event canceled: '+title)).length,{timeout:30000}).toBe(1)
+    else expect(await deliverEventMail(origin, eventId)).toEqual({ delivered: 1, deferred: 0 })
     expect(await findMail(fixtures.mail, next.email, `Event canceled: ${title}`)).toHaveLength(1)
     expect(await findMail(fixtures.mail, first.email, `Event canceled: ${title}`)).toHaveLength(0)
   } finally {

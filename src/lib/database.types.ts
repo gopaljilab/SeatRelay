@@ -81,6 +81,48 @@ export type Database = {
           },
         ]
       }
+      event_notices: {
+        Row: {
+          created_at: string
+          event_id: string
+          id: string
+          is_read: boolean
+          kind: string
+          recipient_id: string
+        }
+        Insert: {
+          created_at?: string
+          event_id: string
+          id?: string
+          is_read?: boolean
+          kind: string
+          recipient_id: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          id?: string
+          is_read?: boolean
+          kind?: string
+          recipient_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_notices_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_notices_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       event_registrations: {
         Row: {
           attendee_id: string
@@ -130,6 +172,7 @@ export type Database = {
           category: string
           city: string
           confirmation_deadline: string
+          cover_jpeg: string
           created_at: string
           description: string
           id: string
@@ -145,6 +188,7 @@ export type Database = {
           title: string
           updated_at: string
           venue: string
+          visibility: string
         }
         Insert: {
           canceled_at?: string | null
@@ -152,6 +196,7 @@ export type Database = {
           category: string
           city: string
           confirmation_deadline: string
+          cover_jpeg?: string
           created_at?: string
           description: string
           id?: string
@@ -167,6 +212,7 @@ export type Database = {
           title: string
           updated_at?: string
           venue: string
+          visibility?: string
         }
         Update: {
           canceled_at?: string | null
@@ -174,6 +220,7 @@ export type Database = {
           category?: string
           city?: string
           confirmation_deadline?: string
+          cover_jpeg?: string
           created_at?: string
           description?: string
           id?: string
@@ -189,6 +236,7 @@ export type Database = {
           title?: string
           updated_at?: string
           venue?: string
+          visibility?: string
         }
         Relationships: [
           {
@@ -205,6 +253,7 @@ export type Database = {
           created_at: string
           event_id: string
           id: string
+          is_read: boolean
           offer_id: string
           recipient_id: string
         }
@@ -212,6 +261,7 @@ export type Database = {
           created_at?: string
           event_id: string
           id?: string
+          is_read?: boolean
           offer_id: string
           recipient_id: string
         }
@@ -219,6 +269,7 @@ export type Database = {
           created_at?: string
           event_id?: string
           id?: string
+          is_read?: boolean
           offer_id?: string
           recipient_id?: string
         }
@@ -317,18 +368,21 @@ export type Database = {
         Row: {
           created_at: string
           display_name: string
+          event_updates: boolean
           updated_at: string
           user_id: string
         }
         Insert: {
           created_at?: string
           display_name: string
+          event_updates?: boolean
           updated_at?: string
           user_id?: string
         }
         Update: {
           created_at?: string
           display_name?: string
+          event_updates?: boolean
           updated_at?: string
           user_id?: string
         }
@@ -445,7 +499,16 @@ export type Database = {
     }
     Functions: {
       can_manage_event: { Args: { p_event_id: string }; Returns: boolean }
+      claim_transactional_message: { Args: never; Returns: Json }
       event_allocation_snapshot: { Args: { p_event_id: string }; Returns: Json }
+      finish_transactional_message: {
+        Args: { p_id: string; p_lease: string; p_sent: boolean }
+        Returns: boolean
+      }
+      invite_teammate: {
+        Args: { p_email: string; p_org: string; p_role: string }
+        Returns: string
+      }
       my_seats: {
         Args: { p_event_id?: string }
         Returns: {
@@ -478,13 +541,49 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: Json
       }
+      published_cover: { Args: { p_id: string }; Returns: string }
+      published_event: {
+        Args: { p_id: string }
+        Returns: {
+          capacity: number
+          category: string
+          city: string
+          confirmation_deadline: string
+          description: string
+          id: string
+          offer_window_minutes: number
+          registration_closes_at: string
+          registration_paused: boolean
+          starts_at: string
+          timezone: string
+          title: string
+          venue: string
+        }[]
+      }
       record_check_in: {
         Args: { p_code: string; p_event_id: string }
         Returns: Json
       }
+      resolve_invitation: {
+        Args: { p_accept: boolean; p_invite: string }
+        Returns: boolean
+      }
+      run_seat_maintenance: { Args: never; Returns: Json }
       seat_action: {
         Args: { p_action: string; p_event_id: string; p_offer_id?: string }
         Returns: string
+      }
+      team_invitations: {
+        Args: never
+        Returns: {
+          address: string
+          deadline: string
+          invite_id: string
+          organization_id: string
+          owned: boolean
+          team_name: string
+          team_role: string
+        }[]
       }
     }
     Enums: {

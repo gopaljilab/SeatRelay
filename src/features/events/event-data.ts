@@ -6,11 +6,11 @@ export type ManagedEvent = Database['public']['Tables']['events']['Row']
 
 export const publicEventKeys = ['public-events'] as const
 export const eventPageSize = 12
-const publicFields = 'id,title,description,category,venue,city,capacity,timezone,starts_at,registration_closes_at,confirmation_deadline,registration_paused,offer_window_minutes'
+const publicFields = 'id,cover_jpeg,title,description,category,venue,city,capacity,timezone,starts_at,registration_closes_at,confirmation_deadline,registration_paused,offer_window_minutes'
 
 export async function findPublicEvents(filters: { title: string; city: string; category: string; page: number }) {
   const from = (filters.page - 1) * eventPageSize
-  const query = requireBackend().from('events').select(publicFields).eq('status', 'published')
+  const query = requireBackend().from('events').select(publicFields).eq('status', 'published').eq('visibility','public')
     .gte('starts_at', new Date().toISOString()).order('starts_at').order('id').range(from, from + eventPageSize)
   const contains = (value: string) => `%${value.replace(/[\\%_*]/g, '\\$&')}%`
   if (filters.title) query.ilike('title', contains(filters.title))
@@ -23,10 +23,11 @@ export async function findPublicEvents(filters: { title: string; city: string; c
 }
 
 export async function readPublishedEvent(id: string) {
-  const { data, error } = await requireBackend().from('events').select(publicFields)
-    .eq('id', id).eq('status', 'published').maybeSingle()
+  const { data, error } = await requireBackend().rpc('published_event',{p_id:id}).maybeSingle()
   if (error) throw error
-  return data
+  if(!data) return null
+  const cover=await requireBackend().rpc('published_cover',{p_id:id})
+  return {...data,cover_jpeg:cover.data ?? ''}
 }
 
 export async function listManagedEvents(organizationId: string, page: number) {

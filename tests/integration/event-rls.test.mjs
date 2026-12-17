@@ -106,6 +106,17 @@ test('Gen 3 enforces event visibility, tenant writes and lifecycle rules', async
       assert.equal(checked(await findEvent(anon, draft.id))[0].title, values.title)
     })
 
+    await t.test('unlisted events are link-only even for signed-in discovery',async()=>{
+      checked(await change(a.client,draft.id,{visibility:'unlisted'}))
+      for(const client of [anon,b.client]){
+        assert.deepEqual(checked(await findEvent(client,draft.id)),[])
+        const detail=checked(await client.rpc('published_event',{p_id:draft.id}))
+        assert.equal(detail[0].title,values.title)
+        assert.equal(detail[0].organization_id,undefined)
+      }
+      checked(await change(a.client,draft.id,{visibility:'public'}))
+    })
+
     await t.test('published edits persist and a stale revision cannot overwrite them', async () => {
       assert.ok((await change(a.client, draft.id, { status: 'draft' })).error)
       const updated = checked(await a.client.from('events').update({ title: 'Edited by owner' })

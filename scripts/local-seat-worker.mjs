@@ -9,7 +9,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 async function sweep() {
   const rows = await amplifyLocal(['db', 'query',
-    'select seatrelay_private.sweep_seat_offers() as events_processed'], controller.signal)
+    'select seatrelay_private.sweep_seat_offers() as events_processed,seatrelay_private.remind_attendees() as reminders'], controller.signal)
   const processed = Number(rows[0]?.events_processed)
   if (!Number.isInteger(processed)) throw new Error('Seat offer sweep returned an unexpected result.')
   if (processed) console.info(`Reconciled seat offers for ${processed} event(s).`)

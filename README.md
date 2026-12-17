@@ -2,11 +2,11 @@
 
 # SeatRelay — Product, Architecture and Build Document
 
-Updated 17 December 2026 (verified against commit `c1e7a31`). Built for the **AWS Amplify Your Ideas Competition** in **`#commercial-potential`**. Covers the problem, our solution, product scope, architecture, data model, calculation rules, security model, local setup, verified test results, demo scenario, honest judge Q&A, launch blockers, and roadmap.
+Updated 17 December 2026 (working tree based on `9b3c4e8`). Built for the **AWS Amplify Your Ideas Competition** in **`#commercial-potential`**. Covers the problem, our solution, product scope, architecture, data model, calculation rules, security model, local setup, verified test results, demo scenario, honest judge Q&A, launch blockers, and roadmap.
 
 **Current readiness:**
 
-- **Local demo:** **READY** — lint, typecheck, unit tests, production build, bundle budget, 34/34 Amplify integration tests, 48/50 connected Playwright tests (only the 2 preview-only CSP checks skipped), and a full 4-user Mailpit + idle-worker rehearsal pass on desktop and mobile.
+- **Local demo** — See the [current audit](docs/FINAL_AUDIT.md), [test results](docs/TEST_RESULTS.md) and [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md). Start both workers for unattended recovery and Mailpit.
 - **Public launch:** **NOT READY** — AWS Amplify Gen 3 cloud subscription access, a hosted deployment, a hosted offer-expiry scheduler, real-inbox email delivery, and physical-device QR camera verification remain open (see Section 13).
 
 ---
@@ -32,7 +32,7 @@ Popular meetups, college hackathons, workshops, and conferences routinely "sell 
 SeatRelay is a transactional event capacity, FIFO waitlist, timed-offer, and QR check-in platform built on React, Vite, TypeScript, and AWS Amplify Gen 3 (PostgreSQL, Row Level Security, Auth, and Data API). It connects three workflows that organizers normally handle separately:
 
 - **Publish and enforce capacity:** create private drafts, set a venue limit, named IANA time zone, and schedule deadlines, then publish to public discovery.
-- **Recover cancellations automatically:** when a confirmed attendee cancels (or an offer expires), SeatRelay holds the freed seat for the next eligible attendee in FIFO order for up to 15 minutes (capped by the event's confirmation deadline) and queues a notification.
+- **Recover cancellations automatically:** when a confirmed attendee cancels (or an offer expires), SeatRelay holds the freed seat for the next eligible attendee in FIFO order for the configured duration, defaulting to 15 minutes (capped by the event's confirmation deadline) and queues a notification.
 - **Admit once and report honestly:** accepting an offer issues a single opaque QR ticket. Authorized staff redeem it once at the door and inspect live occupancy, waitlist conversion, recovered seats, and explainable forecasts.
 
 **The differentiator:** one event-row-locked PostgreSQL transaction model connects registration, FIFO waitlist promotion, offer expiry, ticket revocation, and replay-safe QR admission. Flow: **Publish with real limits → Recover cancellations in order → Admit once and measure occupancy.**
@@ -41,7 +41,7 @@ SeatRelay is a transactional event capacity, FIFO waitlist, timed-offer, and QR 
 
 - **Database enforces invariants, never the browser:** capacity limits, FIFO queue order, deadline cutoffs, ticket validity, and tenant permissions live inside PostgreSQL constraints, RLS policies, and trusted RPCs.
 - **Single source of truth for seats:** confirmed registrations and unexpired active offers both count against capacity under an event row lock.
-- **Zero fabricated controls or fake metrics:** sample galleries (`/demo/events`), the organizer preview (`/organizer/preview`), the landing simulator, and the impact calculator are clearly labeled as illustrative. Features not backed by the schema (cover uploads, unlisted visibility, registration pause/resume, email team invites, configurable offer duration, multi-device session revocation, CSV export) are disclosed rather than simulated.
+- **Demonstration data** — The sample gallery, preview, simulator and impact calculator are illustrative. Signed-in workflows use the local Amplify backend.
 - **Least-privilege privacy:** browser roles never hold direct write grants on allocation, ticket, check-in, or mail-queue tables. QR codes are opaque HMAC tokens with no attendee PII.
 
 ### Expected impact
@@ -67,7 +67,7 @@ The outcomes below are **pilot hypotheses** to validate with real Bengaluru orga
 | Public & demo | `/events`, `/events/:id` | Live upcoming published event discovery (title, city, category filters + pagination) and event details with live registration/waitlist |
 | Public & demo | `/demo/events`, `/demo/events/:slug` | Bundled sample Bengaluru event catalog (clearly labeled illustrative) |
 | Public & demo | `/about`, `/privacy`, `/terms` | Static informational pages |
-| Auth & account | `/sign-in`, `/sign-up`, `/account` | Amplify Auth email/password sign-in, sign-up with required email verification, profile display name, copyable account ID, theme preference, and current-session sign-out |
+| Auth & account | `/sign-in`, `/sign-up`, `/account` | Amplify Auth email/password sign-in, sign-up with required email verification, profile display name, copyable account ID, theme preference, password recovery and session controls |
 | Organizer | `/organizer/preview` | Sample organizer workspace with selectable populated/empty/error preview states |
 | Organizer | `/organizer/events` | Organization selector, current-page status tabs (`All`, `Published`, `Drafts`, `Canceled`) and search, cover-art card grid, pagination, empty state |
 | Organizer | `/organizer/events/new` | 4-step wizard (`Basics`, `Schedule`, `Registration`, `Review`) with all fieldsets mounted, live sticky attendee preview, Expand preview modal, and unsaved-changes guard |
@@ -91,7 +91,7 @@ The outcomes below are **pilot hypotheses** to validate with real Bengaluru orga
 - Atomic seat registration, duplicate suppression, FIFO waitlist ordering, timed seat offers, cancellation/decline/expiry promotion, staff self-registration restriction, and idle-queue reconciliation worker.
 - Opaque HMAC QR ticket issuance on confirmation, owner-only code retrieval, event-scoped single-scan check-in across camera/image/manual input, and replay receipts.
 - Organization analytics RPC with cohort bounds, separated occupancy/recovery denominators, and explainable fallback forecasting.
-- Local Mailpit preview pipeline for auth verification, seat offers, and event cancellations.
+- Local Mailpit captures verification and reset links, invitations, offers, cancellations and optional registration updates and reminders.
 - Responsive UI (`320px`–`1440px+`), light/dark/system themes, keyboard navigation, reduced-motion handling, CSP headers in production builds, and JS bundle budgets.
 
 ### Deferred / do not build in the initial MVP
@@ -99,7 +99,7 @@ The outcomes below are **pilot hypotheses** to validate with real Bengaluru orga
 - Automated overbooking, machine-learning no-show prediction, or paid ticket checkout/refunds.
 - Platform-wide super-admin console, organization ownership transfer, or organization deletion.
 - Assigned numbered seating maps in the live backend (live events use general-admission capacity counts; the 32-seat map on `/` and `/organizer/preview` is illustrative).
-- Optional reference-kit enhancements tracked in Section 13 (cover uploads, unlisted visibility, pause/resume, configurable offer duration, email invites, multi-device session revocation, CSV export).
+- Hosted email and unattended scheduling remain outside the verified local release.
 
 ---
 
@@ -128,7 +128,7 @@ aws amplifygen3 local db query 'select 1 as ready'
 aws amplifygen3 local migration list
 ```
 
-### Start background workers (optional, recommended for rehearsal)
+### Start background workers for unattended recovery and mail delivery
 
 Terminal 2 — expire due offers and confirmation deadlines every 5 seconds even while nobody is browsing:
 
@@ -136,7 +136,7 @@ Terminal 2 — expire due offers and confirmation deadlines every 5 seconds even
 npm run local:seat-worker
 ```
 
-Terminal 3 — deliver queued seat-offer and event-cancellation email previews to local Mailpit (replace with the printed frontend URL):
+Terminal 3 — deliver queued event and invitation email previews to local Mailpit (replace with the printed frontend URL):
 
 ```bash
 SEATRELAY_LOCAL_APP_URL=http://localhost:5174 npm run local:mail-worker
@@ -188,7 +188,7 @@ flowchart LR
 | Frontend | React 19, TypeScript, Vite 8, Tailwind v4, TanStack Query, React Hook Form + Zod v4, `@js-temporal/polyfill`, Recharts, `qrcode`, `@zxing/browser`, Lucide, Framer Motion / GSAP (deferred on landing) | Static `dist/` build ready; SPA fallback configured in `amplify.jsonc` |
 | Auth | `@aws-amplifygen3/auth-js` email/password with required email verification | Local Mailpit verified; hosted email unverified |
 | Data & API | `@aws-amplifygen3/backend-client-js`, `db-js`, `postgrest-js`, typed SQL RPCs | Local loopback verified; cloud access pending |
-| Background jobs | `scripts/local-seat-worker.mjs` (`sweep_seat_offers()`), `scripts/local-mail-worker.mjs` (`claim_event_mail()` / `finish_event_mail()`) | Loopback-only; hosted scheduler & email provider not yet built |
+| Background jobs | `scripts/local-seat-worker.mjs` (`sweep_seat_offers()`), `scripts/local-mail-worker.mjs` (`claim_event_mail()` / `finish_event_mail()`) | Loopback-only; hosted worker adapters prepared, no live provider or schedule |
 | Target Region | Asia Pacific (Sydney), `ap-southeast-2` | Conditional on AWS account subscription access |
 
 ### Source layout
@@ -198,7 +198,7 @@ flowchart LR
 - `src/features/` — `landing`, `auth`, `organizations`, `events`, `registrations`, `tickets`, `analytics`, `workspaces`.
 - `src/lib/` — Amplify client wiring, CSP-safe Zod setup, generated `database.types.ts`.
 - `src/styles/` — base tokens and responsive layout rules (`events-wizard.css`, `auth.css`, `settings.css`, `organizer-dashboard.css`, `attendee.css` are route-scoped).
-- `migrations/` — 11 ordered, forward-only SQL migrations.
+- `migrations/` — 17 ordered, forward-only SQL migrations.
 - `scripts/` — `check-frontend-budget.mjs`, `local-amplify.mjs`, `local-seat-worker.mjs`, `local-mail-worker.mjs`.
 - `tests/` — Vitest unit tests, Amplify Data API RLS/concurrency tests (`tests/integration/`), and Playwright E2E specs (`tests/e2e/`).
 
@@ -211,16 +211,16 @@ flowchart LR
 
 ---
 
-## 5. Data Model (12 Live Tables + Planned Audit Log)
+## 5. Data model
 
 Reserved `auth` and `amplify` schemas belong to Amplify. Auth user IDs are text; organization and event IDs are UUIDs. All event timestamps use `timestamptz`, with `Asia/Kolkata` as the Bengaluru UI default for entry and display.
 
 | Table | Principal fields & constraints | Access policy intent |
 | --- | --- | --- |
-| `public.profiles` | `user_id` PK (Amplify user), `display_name`, timestamps | Users create, read, and update only their own display name |
+| `public.profiles` | `user_id` PK (Amplify user), `display_name`, `event_updates`, timestamps | Users create, read, and update only their own profile preferences |
 | `public.organizations` | `id` PK, immutable `owner_id` FK, unique `(owner_id, slug)`, `name` | Owners and current members read; owners create and rename |
 | `public.organization_members` | Composite PK `(organization_id, user_id)`, `role` (`member` \| `organizer`) | Owners manage roster; members read only their own membership |
-| `public.events` | `id` PK, immutable `organization_id` FK, schedule/timezone, `capacity`, `status` (`draft` \| `published` \| `canceled`), `revision`, lifecycle timestamps | Public reads limited to `published`; owners and delegated organizers manage |
+| `public.events` | Schedule, capacity, visibility, thumbnail, offer window, pause flag, status and revision | Owner and organizer writes. Discovery excludes unlisted events. Published direct links use UUID lookup |
 | `public.event_registrations` | `id` PK, unique `(event_id, attendee_id)`, `status`, timestamps | Attendee and authorized staff read; writes go through `seat_action` |
 | `public.waitlist_entries` | Ordered identity `id` PK, unique `registration_id`, `event_id`, `joined_at`, `status` | Attendees read their own entry; event staff read event queue |
 | `public.seat_offers` | `id` PK, one offer per `waitlist_entry_id`, `event_id`, `expires_at`, `resolved_at`, `status` | Attendee and authorized staff read; writes via trusted RPCs/worker |
@@ -230,6 +230,9 @@ Reserved `auth` and `amplify` schemas belong to Amplify. Auth user IDs are text;
 | `public.allocation_logs` | Identity `id` PK, event-scoped `registration_id` FK, `offer_id`, `action`, `actor_id`, `created_at` | Authorized event staff read; triggers append inside the transaction |
 | `seatrelay_private.event_mail` | `id` PK, `event_id`, `recipient_id`, optional 1:1 `offer_id`, retry/lease columns | Enqueued by triggers, claimed by loopback mail worker; zero browser grants |
 | `seatrelay_private.ticket_signing_key` | 32-byte signing key with RLS enabled | Key storage for opaque HMAC ticket derivation; zero browser grants |
+| `public.event_notices` | Per-registration status and reminder notices | Recipient reads and updates read state |
+| `seatrelay_private.team_invites` | Address, role, expiry and delivery lease | No direct browser access |
+| `seatrelay_private.update_mail` | Optional mail attempts and leases | Worker only |
 | `audit_logs` *(planned)* | Scoped org admin audit log | Planned; not yet created in migrations |
 
 ```mermaid
@@ -266,7 +269,7 @@ erDiagram
 
 - **Capacity invariant:** `confirmed_registrations + unexpired_active_offers <= event.capacity`. Capacity edits below active commitments are rejected by PostgreSQL.
 - **Schedule validation:** `registration_closes_at <= confirmation_deadline < starts_at`, parsed strictly in a named IANA time zone with DST disambiguation rejected (`Temporal`). Publishing or editing a published schedule requires `registration_closes_at` to be in the future.
-- **Offer window:** `min(now() + 15 minutes, event.confirmation_deadline)`.
+- **Offer window:** `min(now() + configured offer window, event.confirmation_deadline)`.
 - **Staff restriction:** owners and delegated `organizer` members of an event's organization receive `event_staff` instead of registering as guests for that event. Ordinary `member` accounts and staff from other organizations can register normally.
 - **Recorded occupancy:** `settled_check_ins / settled_capacity` across published events that started at least 24 hours ago (weighted by capacity; hidden when none qualify).
 - **Waitlist conversion:** `accepted_offers / waitlist_joins` across the 90-day past/future cohort (lifetime acceptances retained even if later canceled; admissions from accepted offers tracked separately).
@@ -318,31 +321,7 @@ Full metric definitions live in [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md#me
 
 ## 9. Verification Status and Recorded Results
 
-Snapshot recorded **17 December 2026** on commit `c1e7a31` (`main`) with Node `v22.23.4`, Docker Desktop `29.8.2`, AWS CLI `2.43.7`, and local Amplify stack `seatrelay-4092d3` (`11` migrations applied, `0` pending).
-
-| Check | Result | Details |
-| --- | --- | --- |
-| `npm ci` | Pass | 213 packages installed, 0 vulnerabilities |
-| `npm run lint` (`oxlint`) | Pass | `0 warnings, 0 errors` (83 files, 116 rules) |
-| `npm run typecheck` (`tsc -b`) | Pass | Clean |
-| `npm test` (`vitest run`) | Pass | **16 passed** across 4 files (`attendance-model`, `seat-recovery`, `event-form`, `analytics-csv`) |
-| `npm run build` | Pass | Clean Vite production build |
-| `npm run test:bundle` | Pass | Entry `451,142` bytes (`136,093` bytes gzip) |
-| `npm run test:e2e` (preview, `SEATRELAY_TEST_URL` unset) | Pass | **36 passed, 14 skipped, 0 failed** (7 backend specs × desktop & mobile skipped) |
-| `npm run test:local` (Amplify Data API integration) | Pass | **34 passed, 0 failed, 0 skipped** (24 concurrent writes under contention, p95 `56 ms`) |
-| `SEATRELAY_TEST_URL=http://localhost:5174 npm run test:e2e` | Pass | **48 passed, 2 skipped, 0 failed** — all 14 backend E2E cases passed on desktop Chromium and Pixel 7 mobile. Only skips: 2 production-preview-only CSP checks in `browser-security.spec.ts` |
-| `aws amplifygen3 local db lint --schema public,seatrelay_private --fail-on warning` | 3 warnings | `event_mail_recipient_id_fkey` (`unindexed_foreign_keys`, minor perf warning) + intentional `no_api_grant` on `seatrelay_private.event_mail` and `seatrelay_private.ticket_signing_key` (`plpgsql_check` extension absent) |
-| 4-user manual rehearsal (`local:seat-worker` + `local:mail-worker` + Mailpit) | Pass | Real `/sign-up` + Mailpit verification for 4 accounts, draft privacy, 1-seat publish, discovery, booking + 2 waitlists, cancellation → Mailpit offer #1, **all attendee tabs closed** → idle expiry via `local:seat-worker` → Mailpit offer #2, accept, QR ticket retrieval, single check-in + replay check, analytics reload persistence, cross-tenant denial, event cancellation emailing only the confirmed guest, and full disposable fixture cleanup (`0` rows remaining) |
-| Physical-device camera QR scanning | **Untested** | Only headless Chromium denied-camera, image upload, and manual code paths ran |
-
-### Defects caught and resolved during verification (`c1e7a31`)
-
-1. Duplicate `Browse sample events` link on `/events` empty state (`src/features/events/PublicEvents.tsx`) — removed header duplicate when the empty-state CTA is rendered.
-2. Stale Playwright strict-mode locators from earlier UI redesigns across `tests/e2e/local-*.spec.ts` (exact `'Password'` input vs `"Show password"` toggle, exact `'Category'` select vs filter chips, separated venue/city elements, sibling `Recent activity` and `Seat counts` regions, stacked attendee KPI text, exact `'Workspace menu'`, and `dd .org-stat-value` metric selector).
-
-**Minor non-blocking polish remaining:** `AllocationSummary.tsx` renders `"1 active offers"` (pluralized) when `offers === 1`.
-
----
+The [current verification report](docs/TEST_RESULTS.md) covers the baseline, final local checks, test exclusions and the four-account rehearsal. See [known limitations](docs/KNOWN_LIMITATIONS.md) before running a pilot.
 
 ## 10. Demo Scenario (2:45–3:00 Walkthrough)
 
@@ -398,8 +377,8 @@ Full narrated script: [docs/submission/DEMO_SCRIPT.md](docs/submission/DEMO_SCRI
 | Registration pause / resume | **Implemented** (`events.registration_paused` — blocks fresh sign-ups and zeroes analytics `available`, keeps active offers, QR tickets, and check-in open) | No |
 | Multi-device session management | **Implemented** (`AccountSettings.tsx` using Amplify `listSessions`, `revokeSession`, `revokeOtherSessions`; tokens never displayed) | No |
 | Analytics CSV export | **Implemented** (`analytics-csv.ts` + `Export CSV` button in `OrganizerAnalytics.tsx`; RFC 4180 + formula-safe, zero PII) | No |
-| Cover image upload | **Not implemented** — no `cover_image_url` column or storage bucket; decorative category artwork used and labeled | Optional feature |
-| Member invitations by email | **Not implemented** — `OrganizationSettings.tsx` adds existing accounts by SeatRelay account ID only | Optional feature |
+| Cover image upload | JPEG, PNG or WebP converted to a bounded JPEG thumbnail under event permissions | Local |
+| Member invitations by email | Verified-email invitations, acceptance, expiry and revocation alongside account-ID membership | Local Mailpit |
 
 ### Public-launch blockers (unverified — no cloud resources created)
 
@@ -446,7 +425,7 @@ Before committing to commercial packaging or building optional extras, validate 
 | 6 | Organization analytics snapshot, occupancy, conversion funnel, explainable forecast | Done (local) |
 | 7–8 | CSP, a11y, bundle budget, 48/50 connected E2E, 4-user live Mailpit rehearsal | Done (local) |
 | 9 | Submission packet prepared ([docs/submission/README.md](docs/submission/README.md)); deadline **15 Jan 2027, 11:59 p.m. PST** (**16 Jan 2027, 1:29 p.m. IST**) | Open — pending ship gate |
-| Post-MVP | Cloud deployment, hosted expiry scheduler, real-inbox email, physical-phone QR test, organizer pilot, optional extras (cover uploads, pause/resume, configurable offer window, email invites, CSV export) | Pending authorization |
+| Post-MVP | Hosted services, physical-device QR tests, production monitoring and pilot | Pending authorization |
 
 **Final guidance:** keep the core seat-lock, expiry, and single-scan check-in invariants rock-solid before adding UI extras. Resolve the AWS Amplify subscription blocker, hosted expiry schedule, and real-inbox email integration next — those three items unlock both a live public launch and competition judging.
 

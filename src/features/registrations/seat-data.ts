@@ -119,10 +119,15 @@ export async function seatAction(eventId: string, action: SeatAction, offerId?: 
 }
 
 export async function readNotifications(userId: string) {
-  const { data, error } = await requireBackend().from('notifications').select('id,event_id,offer_id,created_at')
+  const client=requireBackend()
+  const updates=await client.from('event_notices').select('id,event_id,kind,created_at,is_read')
+    .eq('recipient_id',userId).order('created_at',{ascending:false}).limit(50)
+  if(updates.error) throw updates.error
+  const { data, error } = await client.from('notifications').select('id,event_id,offer_id,created_at,is_read')
     .eq('recipient_id', userId).order('created_at', { ascending: false }).limit(50)
   if (error) throw error
-  return data
+  return [...data.map(row=>({...row,kind:'offer'})),...updates.data.map(row=>({...row,offer_id:null}))]
+    .sort((a,b)=> Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,50)
 }
 
 const count = z.number().int().nonnegative()

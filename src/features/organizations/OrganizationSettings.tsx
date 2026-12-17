@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Building2, Info, Plus, Search, Shield, Users, X } from 'lucide-react'
+import { ArrowRight, Building2, Plus, Search, Shield, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { PageState } from '../../components/ui'
 import { z } from '../../lib/validation'
 import { AccountGate } from '../auth/AccountGate'
+import { requireBackend } from '../../lib/amplify'
 import { useProfile } from '../auth/profiles'
 import type { AccountUser } from '../auth/session'
 import {
@@ -99,6 +100,7 @@ function Organizations({ user }: { user: AccountUser }) {
         )}
       </div>
 
+      <Invitations userId={user.id} />
       {!selected ? (
         <>
           <section className="st-panel" style={{ marginBottom: 22 }}>
@@ -189,20 +191,7 @@ function Organizations({ user }: { user: AccountUser }) {
                     <p>{selected.slug}</p>
                   </div>
                 </div>
-                <div className="st-fields">
-                  <div className="field">
-                    <label htmlFor="org-readonly-name">Organization name</label>
-                    <input id="org-readonly-name" value={selected.name} readOnly />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="org-readonly-slug">Organization slug</label>
-                    <input id="org-readonly-slug" value={selected.slug} readOnly />
-                  </div>
-                </div>
-                <div className="st-hint">
-                  <Info size={16} aria-hidden="true" />
-                  <span>Editing an existing organization’s name, city, or description is not exposed by the current backend API. Switch to My organizations to create a separate workspace.</span>
-                </div>
+                {selected.access === 'owner' && <OrganizationForm key={selected.id} existing={selected} userId={user.id} onCreated={setSelection} />}
               </div>
             </section>
           )}
@@ -245,16 +234,21 @@ function Organizations({ user }: { user: AccountUser }) {
   )
 }
 
-function OrganizationForm({ userId, onCreated }: { userId: string; onCreated: (id: string) => void }) {
+function OrganizationForm({ userId, onCreated, existing }: { existing?: Organization; userId: string; onCreated: (id: string) => void }) {
   const cache = useQueryClient()
   const { register, handleSubmit, formState: { errors }, reset } = useForm({
     resolver: zodResolver(organizationSchema),
-    defaultValues: { name: '', slug: '' },
+    defaultValues: { name: existing?.name ?? '', slug: existing?.slug ?? '' },
   })
   const create = useMutation({
-    mutationFn: createOrganization,
+    mutationFn: async (values: z.infer<typeof organizationSchema>) => {
+      if (!existing) return createOrganization(values)
+      const {data,error}=await requireBackend().from('organizations').update(values).eq('id',existing.id).select().single()
+      if(error) throw error
+      return data
+    },
     onSuccess: async (organization) => {
-      reset()
+      reset(existing ? {name: organization.name,slug: organization.slug} : undefined)
       onCreated(organization.id)
       await cache.invalidateQueries({ queryKey: organizationKey(userId) })
     },
@@ -263,7 +257,7 @@ function OrganizationForm({ userId, onCreated }: { userId: string; onCreated: (i
   return (
     <section className="st-panel">
       <div className="st-panel-head">
-        <h3>New organization</h3>
+        <h3>{existing ? 'Edit organization' : 'New organization'}</h3>
       </div>
       <form className="st-panel-body" onSubmit={handleSubmit((values) => create.mutate(values))} noValidate>
         <div className="st-fields">
@@ -294,11 +288,11 @@ function OrganizationForm({ userId, onCreated }: { userId: string; onCreated: (i
             </p>
           </div>
         </div>
-        {create.isSuccess && <p className="green-text" role="status" style={{ marginTop: 12 }}>Organization created.</p>}
-        {create.isError && <p className="field-error" role="alert" style={{ marginTop: 12 }}>Couldn’t create the organization. Check that you aren’t already using this slug.</p>}
+        {create.isSuccess && <p className="green-text" role="status" style={{ marginTop: 12 }}>Organization {existing ? 'saved' : 'created'}.</p>}
+        {create.isError && <p className="field-error" role="alert" style={{ marginTop: 12 }}>Couldn’t save the organization. Check that you aren’t already using this slug.</p>}
         <div className="st-foot">
           <button className="button button-primary" type="submit" disabled={create.isPending}>
-            <Plus size={16} aria-hidden="true" /> {create.isPending ? 'Creating…' : 'Create organization'}
+            <Plus size={16} aria-hidden="true" /> {create.isPending ? 'Saving…' : existing ? 'Save organization' : 'Create organization'}
           </button>
         </div>
       </form>
@@ -401,7 +395,7 @@ function TeamRoster({ userId, organization }: { userId: string; organization: Or
               className={rosterTab === 'invitations' ? 'is-selected' : undefined}
               onClick={() => setRosterTab('invitations')}
             >
-              Invitations <span className="st-count-pill">0</span>
+              Invitations
             </button>
           </div>
 
@@ -421,10 +415,7 @@ function TeamRoster({ userId, organization }: { userId: string; organization: Or
 
         {rosterTab === 'invitations' ? (
           <div className="st-panel-body" style={{ borderTop: '1px solid var(--st-line)' }}>
-            <div className="st-hint" style={{ marginTop: 0 }}>
-              <Info size={16} aria-hidden="true" />
-              <span>Pending email invitations are not exposed by the current backend API. Add teammates directly using their SeatRelay account ID above.</span>
-            </div>
+            <Invitations userId={userId} org={organization.id} />
           </div>
         ) : roster.isPending ? (
           <div className="st-panel-body" style={{ borderTop: '1px solid var(--st-line)' }}>
@@ -507,4 +498,50 @@ function TeamRoster({ userId, organization }: { userId: string; organization: Or
       </section>
     </>
   )
+}
+
+function Invitations({userId,org}:{userId:string;org?:string}) {
+  const cache=useQueryClient()
+  const queryKey=['private',userId,'invitations']
+  const list=useQuery({queryKey,queryFn:async()=>{
+    const {data,error}=await requireBackend().rpc('team_invitations')
+    if(error) throw error
+    return data
+  }})
+  const action=useMutation({
+    mutationFn:async(input:FormData | {id:string;accept:boolean})=>{
+      const client=requireBackend()
+      const result=input instanceof FormData
+        ? await client.rpc('invite_teammate',{p_org:org!,p_email:String(input.get('email')),p_role:String(input.get('role'))})
+        : await client.rpc('resolve_invitation',{p_invite:input.id,p_accept:input.accept})
+      if(result.error || !result.data) throw new Error('Invitation unavailable')
+    },
+    onSettled:async()=>{
+      await Promise.all([queryKey,organizationKey(userId)].map(key=>cache.invalidateQueries({queryKey:key})))
+    }
+  })
+  const rows=list.data?.filter(row=>org ? row.owned && row.organization_id===org : !row.owned)
+  if(list.isError) return <p role="alert">Could not load invitations. <button onClick={()=>void list.refetch()}>Retry</button></p>
+  if(!org && !rows?.length && action.isIdle) return null
+  return <section className="st-panel"><div className="st-panel-body">
+    <h3>{org?'Invite by email':'Team invitations'}</h3>
+    {org && <form className="st-fields" onSubmit={e=>{
+      e.preventDefault()
+      const form=e.currentTarget
+      action.mutate(new FormData(form),{onSuccess:()=>form.reset()})
+    }}>
+      <label className="field">Teammate email<input type="email" required maxLength={254} name="email"/></label>
+      <label className="field">Invitation role<select name="role"><option value="member">Member</option><option value="organizer">Organizer</option></select></label>
+      <button disabled={action.isPending} className="button button-primary">Invite teammate</button>
+    </form>}
+    {list.isPending && <p role="status">Loading invitations…</p>}
+    {org && !rows?.length && <p>No pending invitations. Invitations expire after seven days.</p>}
+    {rows?.map(row=><div key={row.invite_id} style={{overflowWrap:'anywhere'}}>
+      <p>{org?row.address:row.team_name} · {row.team_role} · expires {new Date(row.deadline).toLocaleString()}</p>
+      {!org && <button className="button button-primary" disabled={action.isPending} onClick={()=>action.mutate({id:row.invite_id,accept:true})}>Accept invitation</button>}
+      <button className="button button-outline" disabled={action.isPending} onClick={()=>action.mutate({id:row.invite_id,accept:false})}>{org?'Revoke':'Decline'}</button>
+    </div>)}
+    {action.isError && <p role="alert">Could not update invitations. Check the address and pending invitations.</p>}
+    {action.isSuccess && <p role="status">Invitations updated.</p>}
+  </div></section>
 }

@@ -12,6 +12,7 @@ import { AccountGate } from '../auth/AccountGate'
 import { listOrganizations, organizationKey } from '../organizations/organization-data'
 import { AllocationSummary } from '../registrations/AllocationSummary'
 import { EventFields } from './EventFields'
+import { CoverField } from './CoverField'
 import { EventCover, EventDialog, EventPreviewCard } from './EventPreview'
 import {
   createEvent, EventConflict, listManagedEvents, publicEventKeys, readManagedEvent, updateEvent,
@@ -36,12 +37,14 @@ const wizardSteps: { id: WizardStep; label: string; number: number }[] = [
 ]
 
 const fieldOrder: (keyof EventFormFields)[] = [
-  'title', 'category', 'description',
+  'title', 'category', 'description', 'visibility',
   'timezone', 'starts_at', 'registration_closes_at', 'confirmation_deadline', 'venue', 'city',
   'capacity', 'offer_window_minutes',
 ]
 
 const fieldStepMap: Record<keyof EventFormFields, WizardStep> = {
+  cover_jpeg: 'basics',
+  visibility: 'basics',
   title: 'basics',
   category: 'basics',
   description: 'basics',
@@ -254,7 +257,7 @@ function ManagedEventRows({ userId, organizations, organizationId, onSelectOrgan
                 <ul className="ev-grid" aria-label="Organization events">
                   {filtered.map((event) => (
                     <li className="ev-tile" key={event.id}>
-                      <EventCover category={event.category} instant={event.starts_at} timezone={event.timezone} />
+                      <EventCover image={event.cover_jpeg} category={event.category} instant={event.starts_at} timezone={event.timezone} />
                       <div className="ev-tile-body">
                         <div className="ev-tile-head">
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -346,7 +349,8 @@ function CreateEvent({ userId, organizations }: { userId: string; organizations:
   })
 
   const backLink = `/organizer/events?organization=${organizationId}`
-  const dirty = form.formState.isDirty
+  const [processing,setProcessing]=useState(false)
+  const dirty = form.formState.isDirty || processing
 
   function jumpToStep(step: WizardStep, focusField = false) {
     setActiveStep(step)
@@ -409,7 +413,7 @@ function CreateEvent({ userId, organizations }: { userId: string; organizations:
         <form
           className="ev-form-stack"
           noValidate
-          onSubmit={form.handleSubmit((values) => create.mutate(values), handleInvalid)}
+          onSubmit={processing ? e=>e.preventDefault() : form.handleSubmit((values) => create.mutate(values), handleInvalid)}
         >
           <section
             id="ev-create-basics"
@@ -439,11 +443,13 @@ function CreateEvent({ userId, organizations }: { userId: string; organizations:
               section="basics"
               onFieldChange={handleFieldChange}
             />
+            <CoverField value={preview.cover_jpeg} busy={processing} setBusy={setProcessing} disabled={create.isPending}
+              change={value=>{form.setValue('cover_jpeg',value,{shouldDirty:true});handleFieldChange('cover_jpeg',value)}} />
             <div className="ev-note" style={{ marginTop: 18 }}>
               <Info size={17} aria-hidden="true" />
               <p>
-                <strong>Visibility &amp; cover artwork:</strong> Published events appear on Discover events.
-                Unlisted visibility and custom cover uploads are not connected yet, so listings use decorative category artwork.
+                <strong>Visibility &amp; cover artwork:</strong> Public events appear in discovery.
+                Anyone with an unlisted link can view and share the event.
               </p>
             </div>
             <div className="ev-card-foot">
@@ -571,7 +577,7 @@ function CreateEvent({ userId, organizations }: { userId: string; organizations:
           </div>
           <EventPreviewCard values={preview} organizationName={organizationName} />
           <p className="ev-preview-footnote">
-            Updates as you type. Shows category artwork because custom cover uploads are not connected yet.
+            Updates as you type.
           </p>
         </aside>
       </div>
@@ -583,7 +589,7 @@ function CreateEvent({ userId, organizations }: { userId: string; organizations:
           onClose={() => setPreviewOpen(false)}
           footer={<button type="button" className="ev-btn ev-btn-primary" onClick={() => setPreviewOpen(false)}>Close preview</button>}
         >
-          <p>How this listing will appear on Discover events once published. Decorative artwork is used in place of cover uploads.</p>
+          <p>How this event will appear once published.</p>
           <EventPreviewCard values={preview} organizationName={organizationName} expanded />
         </EventDialog>
       )}
@@ -681,7 +687,7 @@ function ManagedEventDetails({ userId, organizations, id, activityOnly }: {
         </div>
 
         <section className="ev-hero">
-          <EventCover category={current.category} instant={current.starts_at} timezone={current.timezone} />
+          <EventCover image={current.cover_jpeg} category={current.category} instant={current.starts_at} timezone={current.timezone} />
           <div className="ev-hero-body">
             <div className="ev-title-line">
               <span className={statusTagClass(current.status)}>
@@ -785,7 +791,8 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
 
   const draft = event.status === 'draft'
   const canceled = event.status === 'canceled'
-  const dirty = form.formState.isDirty
+  const [processing,setProcessing]=useState(false)
+  const dirty = form.formState.isDirty || processing
   const save = useMutation({
     mutationFn: (values: EventValues | { status: 'published' | 'canceled' } | { registration_paused: boolean }) => updateEvent(event, values),
     onSuccess: (saved) => onSaved(
@@ -850,7 +857,7 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
       )}
 
       <section className="ev-hero">
-        <EventCover category={event.category} instant={event.starts_at} timezone={event.timezone} />
+        <EventCover image={event.cover_jpeg} category={event.category} instant={event.starts_at} timezone={event.timezone} />
         <div className="ev-hero-body">
           <div className="ev-title-line">
             <span className={statusTagClass(event.status)}>
@@ -899,7 +906,7 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
         <form
           className="ev-form-stack"
           noValidate
-          onSubmit={form.handleSubmit((values) => save.mutate(values), handleInvalid)}
+          onSubmit={processing ? e=>e.preventDefault() : form.handleSubmit((values) => save.mutate(values), handleInvalid)}
         >
           <section
             id="ev-edit-card-basics"
@@ -928,8 +935,10 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
               section="basics"
               onFieldChange={handleFieldChange}
             />
+            <CoverField value={preview.cover_jpeg} busy={processing} setBusy={setProcessing} disabled={canceled||save.isPending}
+              change={value=>{form.setValue('cover_jpeg',value,{shouldDirty:true});handleFieldChange('cover_jpeg',value)}} />
             <div className="ev-card-foot">
-              <span className="ev-hint">Cover uploads and unlisted visibility are not supported yet.</span>
+              <span className="ev-hint">Unlisted links can be shared by anyone.</span>
               <button type="button" className="ev-btn ev-btn-sm" onClick={() => jumpToStep('schedule', true)}>
                 Next: Schedule <ArrowRight size={15} aria-hidden="true" />
               </button>
@@ -1014,7 +1023,7 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
                 <h2 id="ev-edit-review">Review &amp; save</h2>
                 <p>
                   {draft
-                    ? 'Save edits first, then publish to make the event visible on Discover events.'
+                    ? 'Save edits first, then publish to make the event link available.'
                     : 'Saving updates preserves this event’s current publication status.'}
                 </p>
               </div>
@@ -1157,7 +1166,7 @@ function EventEditor({ event, backLink, organizationName, notice, onReload, onSa
           onClose={() => setPreviewOpen(false)}
           footer={<button type="button" className="ev-btn ev-btn-primary" onClick={() => setPreviewOpen(false)}>Close preview</button>}
         >
-          <p>Live preview of how this listing appears to attendees. Custom cover uploads are not connected yet.</p>
+          <p>Live preview of how this listing appears to attendees.</p>
           <EventPreviewCard values={preview} organizationName={organizationName} paused={event.registration_paused} expanded />
         </EventDialog>
       )}

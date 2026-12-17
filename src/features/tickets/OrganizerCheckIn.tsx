@@ -156,7 +156,7 @@ function CheckInDesk({ userId, eventId, timezone }: { userId: string; eventId: s
       <section className="panel dashboard-panel" aria-labelledby="ticket-scanner">
         <div className="org-panel-head">
           <h2 id="ticket-scanner">Scan a QR ticket</h2>
-          {count.data !== undefined && <span className="org-badge is-green">Checked in · {count.data}</span>}
+          {count.data !== undefined && <span className="org-badge is-green">Checked in · {count.data.total}</span>}
         </div>
         <div className="org-scanner-well">
           {camera ? (
@@ -199,9 +199,13 @@ function CheckInDesk({ userId, eventId, timezone }: { userId: string; eventId: s
         <dl className="org-submetrics is-single" style={{ marginBottom: 14 }}>
           <div className="org-submetric">
             <dt>Recorded check-ins</dt>
-            <dd>{count.data ?? '—'}</dd>
+            <dd>{count.data?.total ?? '—'}</dd>
           </div>
         </dl>
+        {count.isError && <p role="alert">Could not refresh admission history.</p>}
+        {!!count.data?.recent.length && <details><summary>Latest admissions</summary>
+          <ol>{count.data.recent.map(entry=><li key={entry.id}><time dateTime={entry.checked_in_at}>{eventDate(entry.checked_in_at,timezone)}</time></li>)}</ol>
+        </details>}
         <p className="org-panel-note" style={{ marginTop: 0 }}>
           Duplicate scans are detected automatically. Individual attendee names appear in the verification receipt upon scan; a named expected-arrivals roster is not yet exposed by the backend API.
         </p>

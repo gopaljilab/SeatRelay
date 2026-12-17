@@ -66,3 +66,7 @@ describe('analytics CSV export', () => {
     expect(analyticsCsvFilename('***', 'bad')).toBe('seatrelay-analytics-organization-report.csv')
   })
 })
+
+it('neutralizes padded spreadsheet operators', () => {
+  expect(buildAnalyticsCsv('  =1+1',sampleReport)).toContain("'  =1+1")
+})

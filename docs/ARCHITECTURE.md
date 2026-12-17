@@ -24,7 +24,7 @@ The browser calls typed Gen 3 RPCs with the attendee’s authenticated session. 
 
 ## Capacity and consistency design
 
-Every capacity-changing command locks the event row first. Within that lock, confirmed registrations and active offers count against capacity. Queue IDs are assigned in order of successful waitlist joins under the same lock, and the lowest waiting ID receives the next offer. One registration per attendee per event and one offer per queue entry make repeated requests safe. Offers hold their seats for up to 15 minutes and end by the event confirmation deadline. Acceptance checks database time after obtaining the lock.
+Every capacity-changing command locks the event row first. Within that lock, confirmed registrations and active offers count against capacity. Queue IDs are assigned in order of successful waitlist joins under the same lock, and the lowest waiting ID receives the next offer. One registration per attendee per event and one offer per queue entry make repeated requests safe. Offers hold their seats for the configured window (default 15 minutes) and end by the event confirmation deadline. Acceptance checks database time after obtaining the lock.
 
 Cancellation, decline, and expiration reconcile the queue in the same transaction. Notifications and allocation history commit with the changes. Event cancellation revokes outstanding offers and closes registrations. Capacity edits that would undercut existing reservations are rejected. The loopback worker processes idle queues and skips event rows held by another transaction. Hosted scheduling is a separate integration. [Amplify PostgreSQL scheduling guidance](https://docs.aws.amazon.com/amplify/latest/userguide/backend-postgres.html)
 

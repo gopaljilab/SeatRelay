@@ -113,11 +113,12 @@ function ProfileSettings({ user }: { user: AccountUser }) {
           </div>
           <div className="st-panel-body">
             <p style={{ color: 'var(--st-muted)' }}>
-              In-app seat offer alerts are available in your attendee notifications feed.
+              Seat offers and cancellations are always enabled.
             </p>
+            {profile.isSuccess && <UpdatePreference userId={user.id} />}
             <div className="st-hint">
               <Info size={16} aria-hidden="true" />
-              <span>Read/unread tracking, mark-all-read, and per-channel in-app/email delivery switches are not exposed by the current backend schema. Security alerts stay enabled.</span>
+              <span>Mark alerts as read in your notifications feed. Security emails stay enabled.</span>
             </div>
           </div>
         </section>
@@ -329,7 +330,7 @@ function ActiveSessionsPanel({ userId }: { userId: string }) {
       <div className="st-panel-body" style={{ paddingTop: 10 }}>
         <div className="st-hint">
           <Info size={16} aria-hidden="true" />
-          <span>Session tokens are never displayed here. In-app password changes are not wired into this screen yet.</span>
+          <span>Session tokens are never displayed here. Use Forgot password on the sign-in screen to request a reset link.</span>
         </div>
       </div>
     </section>
@@ -511,4 +512,24 @@ function AppearancePanel() {
       </div>
     </section>
   )
+}
+
+function UpdatePreference({userId}:{userId:string}){
+  const cache=useQueryClient()
+  const queryKey=['private',userId,'optional-updates']
+  const current=useQuery({queryKey,queryFn:async()=>{
+    const {data,error}=await requireBackend().from('profiles').select('event_updates').eq('user_id',userId).single()
+    if(error) throw error
+    return data.event_updates
+  }})
+  const save=useMutation({mutationFn:async(value:boolean)=>{
+    const {data,error}=await requireBackend().from('profiles').update({event_updates:value}).eq('user_id',userId).select('event_updates').single()
+    if(error) throw error
+    return data.event_updates
+  },onSuccess:value=>{cache.setQueryData(queryKey,value)}})
+  if(current.isPending) return <p>Loading preferences…</p>
+  if(current.isError) return <button onClick={()=>void current.refetch()}>Retry loading preferences</button>
+  return <><label><input type="checkbox" checked={save.isPending ? save.variables : current.data} disabled={save.isPending} onChange={e=>save.mutate(e.target.checked)}/> Registration emails and 24-hour event reminders</label>
+    {save.isError && <p role="alert">Could not save preference.</p>}
+    {save.isSuccess && <p role="status">Preference saved.</p>}</>
 }

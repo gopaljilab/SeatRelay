@@ -34,3 +34,7 @@ Under these assumptions the **Amplify plan component is $0 per month**. The tabl
 - **Hosted offer expiry.** The checked-in worker uses the local database CLI. A hosted schedule and its authorized invocation still need design and measurement. If a schedule keeps a 1-BCU backend active continuously for 30 days, it could use **720 BCU-hours** before considering other activity. The estimate assumes bounded active windows. [Amplify PostgreSQL scheduling guidance](https://docs.aws.amazon.com/amplify/latest/userguide/backend-postgres.html)
 - **Other AWS charges.** A hosted scheduler, CloudWatch Logs, or a paid domain or DNS setup would need separate pricing if used. The pilot estimate covers the Amplify plan. [AWS pricing coverage and exclusions](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html#costs-covered-by-your-plan)
 - **Real usage.** After authorized deployment, record the billing month, plan, Region, the six usage meters in the pilot table, and any separately billed services. Use the plan’s usage and billing records before updating the Builder Center article. [Amplify backend usage guidance](https://docs.aws.amazon.com/amplify/latest/userguide/backend-capacity.html)
+
+## December 17 local audit
+
+No cloud resources were created for the audit. Attributable AWS application spend was $0. The new optional mail, thumbnail storage and worker design require revised metering in a future pilot. The earlier model is illustrative and excludes live message delivery, scheduling and monitoring.

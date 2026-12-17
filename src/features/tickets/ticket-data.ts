@@ -55,8 +55,8 @@ export async function recordCheckIn(eventId: string, code: string) {
 }
 
 export async function readCheckInCount(eventId: string) {
-  const { count, error } = await requireBackend().from('check_ins').select('id', { count: 'exact', head: true })
+  const { data,count, error } = await requireBackend().from('check_ins').select('id,checked_in_at', { count: 'exact' }).order('checked_in_at',{ascending:false}).limit(10)
     .eq('event_id', eventId)
   if (error) throw error
-  return count ?? 0
+  return {total:count ?? 0,recent:data}
 }

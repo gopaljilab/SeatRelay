@@ -152,7 +152,7 @@ export function PublicDiscovery() {
               const stamp = eventStamp(event.starts_at, event.timezone)
               return (
                 <article className="att-card" key={event.id}>
-                  <div className={`att-photo ${eventPhotoClass(event.category)}`} aria-hidden="true" />
+                  <div style={event.cover_jpeg?{backgroundImage:`url(data:image/jpeg;base64,${event.cover_jpeg})`,backgroundSize:"cover"}:undefined} className={`att-photo ${eventPhotoClass(event.category)}`} aria-hidden="true" />
                   <div className="att-stamp" aria-hidden="true">
                     <strong>{stamp.day}</strong>
                     {stamp.month}
@@ -227,7 +227,7 @@ function PublishedEvent({ event }: { event: NonNullable<Awaited<ReturnType<typeo
   return (
     <div className="att-detail">
       <article className="att-detail-main">
-        <div className={`att-photo ${eventPhotoClass(event.category)}`} aria-hidden="true" />
+        <div style={event.cover_jpeg?{backgroundImage:`url(data:image/jpeg;base64,${event.cover_jpeg})`,backgroundSize:"cover"}:undefined} className={`att-photo ${eventPhotoClass(event.category)}`} aria-hidden="true" />
         <span className="att-category">{categoryLabel(event.category)} · General admission</span>
         <h1>{event.title}</h1>
         <p className="att-detail-desc">{event.description}</p>

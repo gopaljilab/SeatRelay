@@ -3,7 +3,7 @@ import { ratio } from './attendance-model'
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   const raw = value === null || value === undefined ? '' : String(value)
-  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  const safe = /^(?:[\t\r\n]|[\s\p{Cc}]*[=+\-@＝＋－＠])/u.test(raw) ? `'${raw}` : raw
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 

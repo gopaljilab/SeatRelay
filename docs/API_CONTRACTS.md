@@ -32,7 +32,7 @@ The browser uses PostgREST response data to distinguish an allowed mutation from
 | `event_allocation_snapshot(p_event_id)` | Owner or delegated organizer. Reads capacity, confirmed seats, active holds, unreserved seats, waiting entries, accepted offers, recorded check-ins, and recent activity in one database snapshot. |
 | Local offer worker | Calls a database-admin-only sweep for due offers and confirmation deadlines, without a browser session. |
 
-Registration replays return the attendee’s existing state. A replayed acceptance or decline preserves the corresponding terminal state. Fresh registrations close at the event’s registration cutoff. A held offer ends at the earlier of 15 minutes from issuance and the event’s confirmation deadline.
+Registration replays return the attendee’s existing state. A replayed acceptance or decline preserves the corresponding terminal state. Fresh registrations close at the event’s registration cutoff. A held offer ends at the earlier of the configured window (default 15 minutes) from issuance and the event’s confirmation deadline.
 
 The seat command returns `event_staff` before creating a registration for the event’s owner or a delegated organizer. This restriction applies per organization. Ordinary team members, other organizations’ staff, and verified attendees can register under the normal rules. Existing reservations and waitlist entries retain their lifecycle when a role changes or the migration is applied.
 
@@ -71,3 +71,11 @@ The live report uses published events scheduled from 90 days before the report t
 The historical attendance rate divides total recorded check-ins by total confirmations at eligible events. An eligible event started at least 24 hours ago and logged at least one admission. History requires a minimum of three such events and 20 confirmations. The dashboard uses an adjustable 70% assumption by default when the cohort is smaller. The assumption applies to the report in the current session. Events without any recorded admissions are absent from the historical rate, which can bias estimates upward. Forecasts do not affect availability or authorize more registrations.
 
 The public impact calculator assumes the event begins fully booked. Expected no-shows equal capacity × no-show rate. Potential offers are limited by the expected no-shows and people waiting. Expected recovered attendees equal potential offers × offer acceptance rate × attendance after acceptance. Projected attendance equals capacity − expected no-shows + recovered attendees. Projected occupancy divides that attendance by capacity. Inputs are validated before calculation, and rounding only affects the displayed estimates.
+
+## December 17 additions
+
+The published_event and published_cover RPCs return only published event details by UUID. For discovery use public visibility and published status. A link holder can share the URL. An unlisted event is absent from discovery.
+
+Owners call invite_teammate with p_org, p_email and p_role. team_invitations lists pending invitations for the caller as owner or verified recipient. resolve_invitation takes p_invite and p_accept. False means decline or owner revocation. Accepting consumes the invitation and preserves any existing role.
+
+Recipient updates to notifications and event_notices are limited to is_read. Profiles expose event_updates to the profile owner. The private scheduled worker boundary is described in [deployment checklist](DEPLOYMENT_CHECKLIST.md).

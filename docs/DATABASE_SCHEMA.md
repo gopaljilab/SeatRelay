@@ -55,3 +55,18 @@ erDiagram
 The event row lock serializes registration and offer decisions. Event cancellation invalidates active offers and closes active registrations. An account can register once per event; repeated calls return the existing state. FIFO follows the queue identity assigned under the event lock.
 
 The Phase 5 migration backfills tickets for confirmed registrations on published events. Seat confirmation and ticket creation share a transaction. Check-in and registration cancellation acquire the same event lock, and an admitted attendee’s seat cannot return to the waitlist. The unique `check_ins.ticket_id` constraint keeps retries and parallel scans to one admission. The ticket key lives in `seatrelay_private.ticket_signing_key` with RLS enabled and no client grants.
+
+## December 17 additions
+
+- Public events default to visible. Unlisted rows stay out of ordinary visitor SELECTs. The published_event and published_cover functions resolve published UUIDs only. Cover payloads are bounded at 60,000 base64 characters. Event permissions apply to edits.
+- Each private team invitation belongs to one organization and one normalized email. The organization owner can revoke. The verified invitee can decline or accept while valid. A locked consume operation prevents duplicate grants. Existing account-ID grants remain unchanged.
+- Existing notifications retain their unique offer references. Event notices supplement them with registration milestones. The recipient can change only is_read. Profiles store the optional event_updates preference. Private update_mail rows reference notices and hold leases and retry counts.
+- run_seat_maintenance, claim_transactional_message and finish_transactional_message require signed server access. No browser role can invoke them.
+
+```mermaid
+erDiagram
+    ORGANIZATIONS ||--o{ TEAM_INVITES : issues
+    PROFILES ||--o{ EVENT_NOTICES : receives
+    EVENTS ||--o{ EVENT_NOTICES : generates
+    EVENT_NOTICES ||--o| UPDATE_MAIL : queues
+```

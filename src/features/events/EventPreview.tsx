@@ -41,7 +41,8 @@ function initials(name: string) {
   return parts.slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('')
 }
 
-export function EventCover({ category, instant, timezone, showCaption }: {
+export function EventCover({ image, category, instant, timezone, showCaption }: {
+  image?: string
   category: string
   instant?: string | null
   timezone?: string
@@ -56,14 +57,14 @@ export function EventCover({ category, instant, timezone, showCaption }: {
     }
   }
   return (
-    <div className={`ev-cover ${coverClass(category)}`} aria-hidden="true">
+    <div style={image?{backgroundImage:`url(data:image/jpeg;base64,${image})`,backgroundSize:"cover"}:undefined} className={`ev-cover ${coverClass(category)}`} aria-hidden="true">
       {stamp && (
         <div className="ev-cover-stamp">
           <small>{stamp.month}</small>
           <strong>{stamp.day}</strong>
         </div>
       )}
-      {showCaption && <span className="ev-cover-caption">Decorative artwork</span>}
+      {showCaption && !image && <span className="ev-cover-caption">Decorative artwork</span>}
     </div>
   )
 }
@@ -86,7 +87,7 @@ export function EventPreviewCard({ values, organizationName, expanded = false, p
 
   return (
     <div className="ev-preview-card">
-      <EventCover category={values.category} instant={startInstant} timezone={timezone} showCaption />
+      <EventCover image={values.cover_jpeg} category={values.category} instant={startInstant} timezone={timezone} showCaption />
       <div className="ev-preview-body">
         <div className="ev-preview-meta-top">
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
