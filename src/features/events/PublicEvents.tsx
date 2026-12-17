@@ -113,7 +113,9 @@ export function PublicDiscovery() {
           </div>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
             {hasFilters && <Link className="text-link" to="/events">Clear filters</Link>}
-            <Link className="text-link" to="/demo/events">Browse sample events <ArrowRight size={15} aria-hidden="true" /></Link>
+            {(!result.data || result.data.events.length > 0) && (
+              <Link className="text-link" to="/demo/events">Browse sample events <ArrowRight size={15} aria-hidden="true" /></Link>
+            )}
           </div>
         </div>
 

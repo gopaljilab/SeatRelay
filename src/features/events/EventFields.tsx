@@ -1,68 +1,132 @@
+import type { ChangeEvent } from 'react'
 import type { FieldErrors, UseFormRegister } from 'react-hook-form'
 import { eventCategories } from './event-display'
 import type { EventFormFields } from './event-form'
 
-const textFields = [
-  { name: 'title', label: 'Event title', limit: 120 },
-  { name: 'venue', label: 'Venue', limit: 140 },
-  { name: 'city', label: 'City', limit: 100 },
-  { name: 'timezone', label: 'Event time zone', limit: 100 },
-] as const
+export type EventFieldSection = 'all' | 'basics' | 'schedule' | 'registration'
 
-const dateFields = [
-  { name: 'starts_at', label: 'Event start' },
-  { name: 'registration_closes_at', label: 'Registration closes' },
-  { name: 'confirmation_deadline', label: 'Confirmation deadline' },
-] as const
-
-export function EventFields({ register, errors, disabled }: {
+export function EventFields({ register, errors, disabled, section = 'all', onFieldChange }: {
   register: UseFormRegister<EventFormFields>
   errors: FieldErrors<EventFormFields>
   disabled: boolean
+  section?: EventFieldSection
+  onFieldChange?: (name: keyof EventFormFields, value: string | number) => void
 }) {
   function attributes(name: keyof EventFormFields) {
+    const registered = register(name, name === 'capacity' ? { valueAsNumber: true } : undefined)
     return {
       id: `event-${name}`,
       'aria-invalid': Boolean(errors[name]),
       'aria-describedby': errors[name] ? `event-${name}-error` : undefined,
-      ...register(name, name === 'capacity' ? { valueAsNumber: true } : undefined),
+      ...registered,
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+        void registered.onChange(event)
+        if (!onFieldChange) return
+        if (name === 'capacity') {
+          const raw = event.currentTarget.value
+          onFieldChange(name, raw === '' ? Number.NaN : Number(raw))
+        } else {
+          onFieldChange(name, event.currentTarget.value)
+        }
+      },
     }
   }
+
   function errorText(name: keyof EventFormFields) {
     const error = errors[name]
-    return error?.message && <p className="field-error" id={`event-${name}-error`}>{error.message}</p>
+    return error?.message && <p className="ev-error" id={`event-${name}-error`}>{error.message}</p>
   }
 
+  const showBasics = section === 'all' || section === 'basics'
+  const showSchedule = section === 'all' || section === 'schedule'
+  const showRegistration = section === 'all' || section === 'registration'
+
   return (
-    <fieldset className="event-fields" disabled={disabled}>
-      <legend>Event details</legend>
-      {textFields.map(({ name, label, limit }) => (
-        <div className="field" key={name}><label htmlFor={`event-${name}`}>{label}</label>
-          <input maxLength={limit} {...attributes(name)} />
-          {errorText(name)}
+    <fieldset className={section === 'all' ? 'event-fields' : 'ev-fieldset'} disabled={disabled}>
+      <legend className={section === 'all' ? undefined : 'ev-sr-only'}>
+        {section === 'basics' ? 'Event basics'
+          : section === 'schedule' ? 'Date and location'
+            : section === 'registration' ? 'Registration settings'
+              : 'Event details'}
+      </legend>
+
+      {showBasics && (
+        <>
+          <div className="ev-field">
+            <label htmlFor="event-title">Event title</label>
+            <input maxLength={120} placeholder="e.g. Bengaluru Developer Meetup" {...attributes('title')} />
+            {errorText('title')}
+          </div>
+
+          <div className="ev-field">
+            <label htmlFor="event-category">Category</label>
+            <select {...attributes('category')}>
+              {Object.entries(eventCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            {errorText('category')}
+          </div>
+
+          <div className="ev-field">
+            <label htmlFor="event-description">Description</label>
+            <textarea rows={5} maxLength={4000} placeholder="Share what attendees can expect, who should join, and any check-in notes." {...attributes('description')} />
+            {errorText('description')}
+          </div>
+        </>
+      )}
+
+      {showSchedule && (
+        <>
+          <div className="ev-field">
+            <label htmlFor="event-timezone">Event time zone</label>
+            <input maxLength={100} placeholder="e.g. Asia/Kolkata or UTC" {...attributes('timezone')} />
+            <p className="ev-hint">Enter dates and times in the event time zone, using a named IANA zone such as Asia/Kolkata.</p>
+            {errorText('timezone')}
+          </div>
+
+          <div className="ev-field">
+            <label htmlFor="event-starts_at">Event start</label>
+            <input type="datetime-local" {...attributes('starts_at')} />
+            {errorText('starts_at')}
+          </div>
+
+          <div className="ev-duo">
+            <div className="ev-field">
+              <label htmlFor="event-registration_closes_at">Registration closes</label>
+              <input type="datetime-local" {...attributes('registration_closes_at')} />
+              {errorText('registration_closes_at')}
+            </div>
+
+            <div className="ev-field">
+              <label htmlFor="event-confirmation_deadline">Confirmation deadline</label>
+              <input type="datetime-local" {...attributes('confirmation_deadline')} />
+              {errorText('confirmation_deadline')}
+            </div>
+          </div>
+
+          <div className="ev-duo">
+            <div className="ev-field">
+              <label htmlFor="event-venue">Venue</label>
+              <input maxLength={140} placeholder="e.g. Indiranagar Hall" {...attributes('venue')} />
+              {errorText('venue')}
+            </div>
+
+            <div className="ev-field">
+              <label htmlFor="event-city">City</label>
+              <input maxLength={100} placeholder="e.g. Bengaluru" {...attributes('city')} />
+              {errorText('city')}
+            </div>
+          </div>
+        </>
+      )}
+
+      {showRegistration && (
+        <div className="ev-field">
+          <label htmlFor="event-capacity">Capacity</label>
+          <input type="number" min={1} max={100_000} inputMode="numeric" {...attributes('capacity')} />
+          <p className="ev-hint">Accepts whole numbers from 1 to 100,000. The server enforces active bookings and holds on update.</p>
+          {errorText('capacity')}
         </div>
-      ))}
-      <div className="field"><label htmlFor="event-category">Category</label>
-        <select {...attributes('category')}>
-          {Object.entries(eventCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        {errorText('category')}
-      </div>
-      <div className="field"><label htmlFor="event-capacity">Capacity</label>
-        <input type="number" min={1} max={100_000} {...attributes('capacity')} />
-        {errorText('capacity')}
-      </div>
-      <div className="field event-span"><label htmlFor="event-description">Description</label>
-        <textarea rows={5} maxLength={4000} {...attributes('description')} />
-        {errorText('description')}
-      </div>
-      <p className="form-hint event-span">Enter dates and times in the event time zone, using a name such as Asia/Kolkata.</p>
-      {dateFields.map(({ name, label }) => (
-        <div className="field" key={name}><label htmlFor={`event-${name}`}>{label}</label>
-          <input type="datetime-local" {...attributes(name)} />
-          {errorText(name)}
-        </div>
-      ))}
+      )}
     </fieldset>
   )
 }

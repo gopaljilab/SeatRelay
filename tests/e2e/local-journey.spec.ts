@@ -29,7 +29,7 @@ async function findMail(mail: URL, recipient: string, subject: string) {
 
 async function signIn(page: Page, account: { email: string; password: string }) {
   await page.getByLabel('Email address').fill(account.email)
-  await page.getByLabel('Password').fill(account.password)
+  await page.getByLabel('Password', { exact: true }).fill(account.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
@@ -97,7 +97,7 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await expect(nextPage.getByText('No upcoming confirmed event.')).toBeVisible()
     await expect(nextPage.getByRole('link', { name: 'Browse events' })).toBeVisible()
     await expect(nextPage.getByRole('link', { name: 'Switch to organizer' })).toHaveCount(0)
-    await nextPage.getByRole('link', { name: 'Discover events' }).click()
+    await nextPage.locator('#content').getByRole('link', { name: 'Discover events' }).click()
     await nextPage.getByLabel('Event title').fill(title)
     await nextPage.getByRole('button', { name: 'Search events' }).click()
     await nextPage.getByRole('article').filter({ hasText: title }).getByRole('link', { name: 'Event details' }).click()
@@ -108,15 +108,16 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await page.getByRole('link', { name: `Seat activity for ${title}` }).click()
     const activityPath = new URL(page.url()).pathname
     const allocation = page.getByRole('region', { name: 'Seat allocation' })
-    await expect(allocation.getByText('Attendee joined the waitlist')).toBeVisible()
+    const recentActivity = page.getByRole('region', { name: 'Recent activity' })
+    await expect(recentActivity.getByText('Attendee joined the waitlist')).toBeVisible()
     await expectAccessible(page)
 
     await firstPage.getByRole('button', { name: 'Cancel registration', exact: true }).click()
     await firstPage.getByRole('button', { name: 'Confirm cancellation' }).click()
     await expect(firstPage.getByText('Your registration has been canceled.', { exact: true })).toBeVisible()
-    await expect(allocation.getByText('Seat offered to the next attendee')).toBeVisible({ timeout: 10_000 })
-    const counts = allocation.locator('dl[aria-label="Seat counts"]')
-    await expect(counts.locator('div').filter({ hasText: 'Active offers' }).locator('dd')).toHaveText('1')
+    await expect(recentActivity.getByText('Seat offered to the next attendee')).toBeVisible({ timeout: 10_000 })
+    const counts = page.locator('dl[aria-label="Seat counts"]')
+    await expect(counts.locator('div').filter({ hasText: 'Waiting' }).locator('dd')).toContainText('1 active offers')
     expect(await deliverEventMail(origin, eventId)).toEqual({ delivered: 1, deferred: 0 })
     expect(await deliverEventMail(origin, eventId)).toEqual({ delivered: 0, deferred: 0 })
     const offers = await findMail(fixtures.mail, next.email, `Seat offer for ${title}`)
@@ -131,7 +132,9 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     await expect(firstPage.getByRole('region', { name: 'Seat allocation' })).toHaveCount(0)
 
     await visit(nextPage, '/attendee')
-    await expect(nextPage.getByText('0 waitlist places · 1 active offer')).toBeVisible()
+    const waitlistsCard = nextPage.locator('section').filter({ has: nextPage.getByRole('heading', { name: 'Waitlists and offers' }) })
+    await expect(waitlistsCard).toContainText(/0\s*waitlist places/)
+    await expect(waitlistsCard).toContainText(/1\s*active offer/)
     await visit(nextPage, offerLink)
     await expect(nextPage.getByRole('link', { name: 'View all offers' })).toBeVisible()
     await expect(nextPage.getByRole('timer', { name: 'Time left to accept' })).toContainText(/\dm \d{2}s left/)
@@ -151,7 +154,7 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
       await expect(page.getByRole('heading', { name: outcome, exact: true })).toBeVisible()
     }
 
-    const menu = page.getByRole('button', { name: 'Workspace menu' })
+    const menu = page.getByRole('button', { name: 'Workspace menu', exact: true })
     if (await menu.isVisible()) {
       await menu.press('Enter')
       await expect(menu).toHaveAttribute('aria-expanded', 'true')
@@ -162,8 +165,8 @@ test('takes a seat from organizer setup to waitlist recovery, QR admission and r
     }
     await page.getByRole('link', { name: 'Event analytics', exact: true }).click()
     const metrics = page.locator('dl[aria-label="Organization metrics"]')
-    await expect(metrics.locator('div').filter({ hasText: 'Recorded check-ins' }).locator('dd')).toHaveText('1')
-    await expect(metrics.locator('div').filter({ hasText: 'Recovered seats' }).locator('dd')).toHaveText('1')
+    await expect(metrics.locator('div').filter({ hasText: 'Recorded check-ins' }).locator('dd .org-stat-value')).toHaveText('1')
+    await expect(metrics.locator('div').filter({ hasText: 'Recovered seats' }).locator('dd .org-stat-value')).toHaveText('1')
 
     await visit(nextPage, '/attendee/notifications')
     await expect(nextPage.getByRole('link', { name: 'View current offers' })).toHaveCount(0)

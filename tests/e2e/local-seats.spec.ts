@@ -7,7 +7,7 @@ async function signInForEvent(page: Page, eventUrl: string, account: { email: st
   await page.goto(eventUrl, { waitUntil: 'domcontentloaded' })
   await page.getByRole('link', { name: 'Sign in to register' }).click()
   await page.getByLabel('Email address').fill(account.email)
-  await page.getByLabel('Password').fill(account.password)
+  await page.getByLabel('Password', { exact: true }).fill(account.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(eventUrl)
 }

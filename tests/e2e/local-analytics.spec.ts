@@ -40,7 +40,7 @@ test('shows a private live analytics report and updates the explainable attendan
     await page.goto(destination)
     await expect(page).toHaveURL(/\/sign-in\?next=/)
     await page.getByLabel('Email address').fill(organizer.email)
-    await page.getByLabel('Password').fill(organizer.password)
+    await page.getByLabel('Password', { exact: true }).fill(organizer.password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(destination)
     const forecast = page.getByRole('region', { name: 'Attendance forecast' })

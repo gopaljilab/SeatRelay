@@ -9,7 +9,7 @@ test.skip(!process.env.SEATRELAY_TEST_URL, 'Requires the frontend started by aws
 async function signIn(page: Page, destination: string, account: { email: string; password: string }) {
   await page.goto(destination)
   await page.getByLabel('Email address').fill(account.email)
-  await page.getByLabel('Password').fill(account.password)
+  await page.getByLabel('Password', { exact: true }).fill(account.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(destination)
 }
