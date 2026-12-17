@@ -1,0 +1,217 @@
+.landing-walkthrough {
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+}
+
+.walkthrough-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  align-items: center;
+}
+
+.walkthrough-accordion {
+  border-top: 1px solid var(--line);
+}
+
+.walkthrough-item {
+  border-bottom: 1px solid var(--line);
+}
+
+.walkthrough-item button {
+  display: flex;
+  width: 100%;
+  min-height: 62px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 1.05rem;
+  text-align: left;
+  color: var(--ink);
+  transition: color 160ms ease;
+}
+
+.walkthrough-trigger-left {
+  display: flex;
+  align-items: baseline;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.walkthrough-num {
+  color: var(--brand-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.walkthrough-label {
+  font-size: clamp(1.12rem, 1.8vw, 1.38rem);
+  font-weight: 700;
+  letter-spacing: -0.028em;
+}
+
+.walkthrough-item.is-open .walkthrough-label {
+  color: var(--brand-ink);
+}
+
+.walkthrough-toggle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.walkthrough-item.is-open .walkthrough-toggle {
+  color: var(--brand-ink);
+}
+
+.walkthrough-item-copy {
+  padding: 0 2rem 1.2rem 2.15rem;
+  max-width: 44ch;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.58;
+}
+
+.walkthrough-backdrop {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: clamp(1.4rem, 4vw, 3.1rem);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--brand) 14%, transparent) 1px, transparent 1.2px) 0 0 / 16px 16px,
+    var(--brand-soft);
+}
+
+.walkthrough-visual {
+  width: min(100%, 410px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--elevation);
+}
+
+.walkthrough-visual-header {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.9rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.88rem;
+}
+
+.walkthrough-visual-header svg {
+  color: var(--brand-ink);
+  flex: none;
+}
+
+.walkthrough-visual-main {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.25rem 1.15rem;
+}
+
+.walkthrough-kicker {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.walkthrough-count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.walkthrough-count strong {
+  font-size: 2.3rem;
+  line-height: 1;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.walkthrough-count span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.walkthrough-bars {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.walkthrough-bars span {
+  display: block;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.walkthrough-bars span.is-filled {
+  background: var(--brand);
+}
+
+.walkthrough-offer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.walkthrough-ticket {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.walkthrough-offer strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--ink);
+}
+
+.walkthrough-offer p {
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.walkthrough-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 560;
+}
+
+.walkthrough-meta.is-green {
+  color: var(--green);
+}
+
+@media (max-width: 820px) {
+  .walkthrough-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .walkthrough-item-copy {
+    padding-inline: 0 0.5rem;
+  }
+  .walkthrough-backdrop {
+    padding: 1.15rem;
+  }
+}

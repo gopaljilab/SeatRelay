@@ -1,0 +1,53 @@
+SeatRelay | AWS Amplify Your Ideas | #commercial-potential
+Local evidence collected December 15, 2026 (India)
+The toolkit output is filtered to the skill used by Codex. The home path is abbreviated.
+
+$ aws --version
+aws-cli/2.43.7 Python/3.14.10 Darwin/27.0.0 script-exe/arm64
+
+$ aws configure get region
+ap-southeast-2
+
+$ aws agent-toolkit list-installed-skills --output json
+[
+  {
+    "agent": "Universal (Codex, Devin, Gemini CLI, OpenCode, Windsurf)",
+    "name": "aws-amplify",
+    "path": "~/.agents/skills/aws-amplify/SKILL.md"
+  }
+]
+
+$ rg "^[Nn]ame:|^version:" ~/.agents/skills/aws-amplify/SKILL.md
+name: aws-amplify
+version: 3
+
+$ aws amplifygen3 local status --query <loopback endpoint and service health> --output json
+{
+    "endpoint": "http://localhost:3001",
+    "services": {
+        "gateway": "healthy",
+        "db": "healthy",
+        "auth": "healthy"
+    }
+}
+
+$ aws amplifygen3 local migration list --query <migration counts> --output json
+{
+    "applied": 8,
+    "pending": 0
+}
+
+$ aws amplifygen3 local db lint --schema public --fail-on warning
+[]
+
+$ curl -sS -o /dev/null -w "HTTP %{http_code}\n" http://localhost:5174/
+HTTP 200
+
+$ aws amplifygen3 local db query <disposable journey fixture counts> --output json
+[{"disposable_journey_accounts": "0", "disposable_journey_organizations": "0"}]
+
+Phase 9 Playwright result (summary excerpt, desktop Chromium and Pixel 7 emulation)
+$ SEATRELAY_TEST_URL=http://localhost:5174 npm run test:e2e -- local-journey --workers=2
+2 passed (25.9s)
+
+See ../HACKATHON_EVIDENCE.md for official skill use during initialization, migration, Auth, Data API, and testing.

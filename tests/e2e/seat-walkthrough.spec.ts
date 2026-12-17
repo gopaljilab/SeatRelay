@@ -1,0 +1,33 @@
+import { expect, test } from '@playwright/test'
+
+test('walkthrough tabs update the explanation and visualization by click and keyboard', async ({ page }) => {
+  await page.goto('/#how-it-works')
+  const walkthrough = page.getByRole('tablist', { name: 'Walkthrough steps' })
+  const capacity = walkthrough.getByRole('tab', { name: 'Set capacity' })
+  const offer = walkthrough.getByRole('tab', { name: 'Offer a seat' })
+  const checkIn = walkthrough.getByRole('tab', { name: 'Check in' })
+  await expect(capacity).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: 'Set capacity' })).toContainText('32')
+  await offer.click()
+  await expect(offer).toBeFocused()
+  await expect(offer).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: 'Offer a seat' })).toContainText('Seat offer sent')
+  await offer.press('ArrowRight')
+  await expect(checkIn).toBeFocused()
+  await expect(page.getByRole('tabpanel', { name: 'Check in' })).toContainText('4 recovered attendees checked in')
+  await checkIn.press('Home')
+  await expect(capacity).toBeFocused()
+  await capacity.press('ArrowLeft')
+  await expect(checkIn).toBeFocused()
+})
+
+test('walkthrough supports a direct link with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#walkthrough-offer')
+  const offer = page.getByRole('tab', { name: 'Offer a seat' })
+  await expect(offer).toBeFocused()
+  await expect(offer).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.walkthrough-item.is-open')).toContainText('The seat stays held')
+  await expect(page.getByRole('tabpanel', { name: 'Offer a seat' })).toContainText('Seat offer sent')
+  await expect(page.locator('[data-preview-step="offer"]')).toHaveCSS('animation-name', 'none')
+})

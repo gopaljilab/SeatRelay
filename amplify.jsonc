@@ -1,0 +1,25 @@
+{
+  "name": "seatrelay",
+  "env": {
+    "production": {},
+    "preview": {}
+  },
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run build",
+    "output_directory": "dist"
+  },
+  "spa_fallback": "/index.html",
+  "backend": {
+    "auth": {
+      "appName": "SeatRelay",
+      "emailAndPassword": {
+        "enabled": true,
+        "requireEmailVerification": true
+      },
+      "emailVerification": {
+        "sendOnSignIn": false
+      }
+    }
+  }
+}
